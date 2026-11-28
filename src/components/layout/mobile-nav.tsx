@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Sidebar } from "./sidebar";
 import { useState } from "react";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 interface MobileNavProps {
   role?: string;
@@ -29,9 +30,7 @@ export function MobileNav({ role = "OWNER" }: MobileNavProps) {
             className="flex items-center gap-2"
             onClick={() => setIsOpen(false)}
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-kaza-navy">
-              <span className="text-sm font-bold text-white">K</span>
-            </div>
+            <KaaboMark variant="navy" className="size-8" />
             <span className="font-heading text-xl font-bold text-kaza-navy">
               Kaabo
             </span>

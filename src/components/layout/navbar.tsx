@@ -30,6 +30,7 @@ import {
   Code2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -330,9 +331,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-kaza-navy">
-            <span className="text-sm font-bold text-white">K</span>
-          </div>
+          <KaaboMark variant="navy" className="size-9" />
           <span className="font-heading text-xl font-bold text-kaza-navy">
             Kaabo
           </span>
@@ -565,9 +564,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
                   onClick={() => setIsOpen(false)}
                   className="flex items-center gap-2"
                 >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
-                    <span className="text-sm font-bold text-kaza-navy">K</span>
-                  </div>
+                  <KaaboMark variant="white" className="size-9" />
                   <span className="font-heading text-xl font-bold">Kaabo</span>
                 </Link>
                 <p className="mt-3 text-xs text-white/70">

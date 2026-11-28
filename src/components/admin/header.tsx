@@ -20,6 +20,7 @@ import {
 import { AdminSidebar } from "@/components/admin/sidebar";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { getInitials } from "@/lib/utils";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 interface AdminHeaderProps {
   user: {
@@ -71,9 +72,7 @@ export function AdminHeader({
 
       {/* Mobile logo */}
       <Link href="/admin" className="flex items-center gap-2 lg:hidden">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-kaza-navy">
-          <span className="text-xs font-bold text-white">K</span>
-        </div>
+        <KaaboMark variant="navy" className="size-7" />
         <span className="font-heading text-sm font-bold text-kaza-navy">
           Admin
         </span>

@@ -25,18 +25,17 @@ import { PageTracker } from "@/components/analytics/page-tracker";
 const HERO_IMAGE =
   "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1920&q=80";
 
-const OG_IMAGE =
-  "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1200&h=630&q=80";
+const OG_IMAGE = "/brand/og-kaabo.png";
 
 export const metadata: Metadata = {
-  title: "Kaabo — Louer ou acheter un logement partout en Afrique",
+  title: "Kaabo — Louer ou acheter un logement au Bénin",
   description:
     "Louez ou achetez appartements, maisons, terrains et colocations au Bénin. Annonces contrôlées avant publication, propriétaires vérifiés et contrats numériques.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Kaabo — Louer ou acheter un logement partout en Afrique",
+    title: "Kaabo — Louer ou acheter un logement au Bénin",
     description:
       "Location et vente immobilière au Bénin : annonces contrôlées avant publication, propriétaires vérifiés et contrats numériques.",
     url: "/",
@@ -48,13 +47,13 @@ export const metadata: Metadata = {
         url: OG_IMAGE,
         width: 1200,
         height: 630,
-        alt: "Kaabo — Immobilier panafricain",
+        alt: "Kaabo — Trouver son logement au Bénin, en confiance",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kaabo — Louer ou acheter un logement partout en Afrique",
+    title: "Kaabo — Louer ou acheter un logement au Bénin",
     description:
       "Location et vente immobilière au Bénin : annonces contrôlées, propriétaires vérifiés, contrats numériques.",
     images: [OG_IMAGE],

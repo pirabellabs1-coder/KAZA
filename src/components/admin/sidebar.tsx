@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn, getInitials } from "@/lib/utils";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 interface NavItem {
   href: string;
@@ -180,9 +181,7 @@ export function AdminSidebar({
     >
       {/* Logo */}
       <div className="flex h-16 items-center gap-2 border-b border-border px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-kaza-navy">
-          <span className="text-sm font-bold text-white">K</span>
-        </div>
+        <KaaboMark variant="navy" className="size-9" />
         <div className="flex flex-col">
           <span className="font-heading text-base font-bold leading-tight text-kaza-navy">
             Kaabo

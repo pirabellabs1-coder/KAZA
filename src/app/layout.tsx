@@ -29,7 +29,7 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: "Kaabo - Immobilier en Afrique",
+    default: "Kaabo — Immobilier au Bénin",
     template: "%s | Kaabo",
   },
   description:
@@ -64,15 +64,17 @@ export const metadata: Metadata = {
     locale: "fr_FR",
     siteName: "Kaabo",
     url: "/",
-    title: "Kaabo - Immobilier en Afrique",
+    title: "Kaabo — Immobilier au Bénin",
     description:
       "Plateforme immobilière au Bénin : appartements, maisons et colocations, avec annonces contrôlées avant publication.",
+    images: [{ url: "/brand/og-kaabo.png", width: 1200, height: 630, alt: "Kaabo — Trouver son logement au Bénin, en confiance" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kaabo - Immobilier en Afrique",
+    title: "Kaabo — Immobilier au Bénin",
     description:
       "Plateforme immobilière au Bénin : annonces contrôlées, propriétaires vérifiés.",
+    images: ["/brand/og-kaabo.png"],
   },
 };
 

@@ -27,7 +27,7 @@ export function JsonLd({ baseUrl }: JsonLdProps) {
     "@type": "Organization",
     name: "Kaabo",
     url: baseUrl,
-    logo: `${baseUrl}/icons/icon-512.svg`,
+    logo: `${baseUrl}/icons/icon-512.png`,
     description:
       "Plateforme immobilière au Bénin : location et vente d'appartements, maisons et colocations, avec annonces contrôlées avant publication.",
     areaServed: "Bénin",

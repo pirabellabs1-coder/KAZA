@@ -35,6 +35,7 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { PushTokenRegister } from "@/components/shared/push-token-register";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { getInitials } from "@/lib/utils";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 import { logout } from "@/actions/auth";
 import { getUnreadNotificationCount } from "@/actions/live-updates";
 
@@ -179,9 +180,7 @@ export function DashboardShell({
       >
         <div className="flex h-16 shrink-0 items-center border-b border-border bg-white px-4">
           <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-kaza-navy">
-              <span className="text-sm font-bold text-white">K</span>
-            </div>
+            <KaaboMark className="size-8" />
             <span className="font-heading text-xl font-bold text-kaza-navy">
               Kaabo
             </span>
@@ -212,9 +211,7 @@ export function DashboardShell({
           <MobileNav role={user.role} />
 
           <Link href="/" className="flex items-center gap-2 lg:hidden">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-kaza-navy">
-              <span className="text-xs font-bold text-white">K</span>
-            </div>
+            <KaaboMark className="size-7" title="Kaabo — accueil" />
           </Link>
 
           <div className="relative hidden flex-1 md:block md:max-w-md">

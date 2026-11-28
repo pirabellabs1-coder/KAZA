@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 const AUTH_BG_IMAGE =
   "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1920&q=80";
@@ -31,11 +32,7 @@ export default function AuthLayout({
 
         {/* Logo en haut à gauche */}
         <div className="absolute left-8 top-8 z-10 flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white shadow-lg">
-            <span className="font-heading text-lg font-bold text-kaza-navy">
-              K
-            </span>
-          </div>
+          <KaaboMark variant="white" className="size-10" />
           <Link
             href="/"
             className="font-heading text-2xl font-bold text-white transition-opacity hover:opacity-90"
@@ -78,11 +75,7 @@ export default function AuthLayout({
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-kaza-navy/80" />
           <div className="absolute left-4 top-4 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white shadow">
-              <span className="font-heading text-sm font-bold text-kaza-navy">
-                K
-              </span>
-            </div>
+            <KaaboMark variant="white" className="size-8" />
             <Link
               href="/"
               className="font-heading text-lg font-bold text-white"
