@@ -30,12 +30,13 @@ export interface BlogArticle {
 // le JSON source. Triés du plus récent au plus ancien pour l'affichage.
 // -----------------------------------------------------------------------------
 
-export const BLOG_ARTICLES: BlogArticle[] = (seedArticles as BlogArticle[])
-  .slice()
-  .sort(
-    (a, b) =>
-      new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+// Les 10 textes d'exemple (auteurs fictifs, contenu non sourcé) ne sont PLUS
+// publiés : ils restent dans le JSON comme brouillons à réécrire puis à
+// publier depuis l'administration (table `articles`), avec de vrais auteurs.
+export const DRAFT_SEED_ARTICLES: BlogArticle[] = seedArticles as BlogArticle[];
+
+/** Articles statiques publiés : aucun. Le blog public ne lit que la base. */
+export const BLOG_ARTICLES: BlogArticle[] = [];
 
 // -----------------------------------------------------------------------------
 // Helpers
@@ -60,7 +61,7 @@ export function getRelatedArticles(slug: string, limit = 3): BlogArticle[] {
   return scored.slice(0, limit).map((s) => s.article);
 }
 
-export function getFeaturedArticle(): BlogArticle {
+export function getFeaturedArticle(): BlogArticle | undefined {
   return BLOG_ARTICLES[0];
 }
 

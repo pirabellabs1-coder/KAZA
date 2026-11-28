@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     template: "%s | Kaabo",
   },
   description:
-    "La plus grande plateforme d'immobilier panafricaine. Louez appartements, maisons et colocations dans 54 pays : Côte d'Ivoire, Nigeria, Sénégal, Ghana, Togo, Kenya, Maroc, Bénin et partout en Afrique.",
+    "Plateforme immobilière au Bénin : louez ou achetez appartements, maisons et colocations. Annonces contrôlées avant publication et propriétaires vérifiés.",
   keywords: [
     "immobilier panafricain",
     "immobilier Afrique",
@@ -66,13 +66,13 @@ export const metadata: Metadata = {
     url: "/",
     title: "Kaabo - Immobilier en Afrique",
     description:
-      "La plus grande plateforme d'immobilier panafricaine. Louez partout en Afrique : appartements, maisons et colocations dans 54 pays.",
+      "Plateforme immobilière au Bénin : appartements, maisons et colocations, avec annonces contrôlées avant publication.",
   },
   twitter: {
     card: "summary_large_image",
     title: "Kaabo - Immobilier en Afrique",
     description:
-      "La plus grande plateforme d'immobilier panafricaine. Louez partout en Afrique dans 54 pays.",
+      "Plateforme immobilière au Bénin : annonces contrôlées, propriétaires vérifiés.",
   },
 };
 

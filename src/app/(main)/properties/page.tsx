@@ -74,8 +74,8 @@ function EmptyState({ canPublish }: { canPublish: boolean }) {
         Aucune annonce pour le moment
       </h2>
       <p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground">
-        Soyez le premier à publier sur Kaabo — votre annonce sera visible
-        immédiatement par des milliers de candidats locataires.
+        Soyez le premier à publier sur Kaabo. Votre annonce sera relue par
+        notre équipe, puis mise en ligne.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         {canPublish ? (

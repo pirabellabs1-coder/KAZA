@@ -60,7 +60,6 @@ const RELEVANT_LOCAL_KEYS = [
   "kaza-favorites",
   "kaza-expenses",
   "kaza-wallet-transactions",
-  "kaza-demo-session",
 ] as const;
 
 type Visibility = "public" | "tenants" | "private";

@@ -498,6 +498,10 @@ export function PropertyCreateWizard({ userId }: { userId: string }) {
           panorama360Scenes: values.panorama360Scenes ?? [],
           locationLatitude: values.lat,
           locationLongitude: values.lng,
+          locationAccuracy: values.locationAccuracy,
+          countryCode: values.countryCode,
+          city: cityLabel || undefined,
+          neighborhood: neighborhoodLabel || undefined,
           photos: [],
         } as unknown as Parameters<typeof createProperty>[0]);
 
@@ -1020,8 +1024,11 @@ function Step2Location() {
     setValue("cityName", "", { shouldValidate: false });
     const c = getCityBySlug(countryCode, slug);
     if (c) {
+      // Centre-ville : ce n'est pas la position du logement, seulement un
+      // repère par défaut. Enregistré comme tel (précision « CITY »).
       setValue("lat", c.lat);
       setValue("lng", c.lng);
+      setValue("locationAccuracy", "CITY");
     }
   };
 
@@ -1049,6 +1056,7 @@ function Step2Location() {
       (pos) => {
         setValue("lat", pos.coords.latitude);
         setValue("lng", pos.coords.longitude);
+        setValue("locationAccuracy", "GPS");
         toast.success("Position détectée");
       },
       () => {
@@ -1185,12 +1193,7 @@ function Step2Location() {
                 <SelectContent>
                   {city?.neighborhoods.map((n) => (
                     <SelectItem key={n.slug} value={n.slug}>
-                      <div className="flex w-full items-center justify-between gap-3">
-                        <span>{n.name}</span>
-                        <span className="text-xs font-bold text-kaza-blue">
-                          {"€".repeat(n.priceTier)}
-                        </span>
-                      </div>
+                      {n.name}
                     </SelectItem>
                   ))}
                   <SelectItem value={OTHER}>

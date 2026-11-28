@@ -5,7 +5,7 @@ const AUTH_BG_IMAGE =
   "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1920&q=80";
 
 const AUTH_QUOTE = {
-  text: "La plus grande plateforme d'immobilier en Afrique. Annonces vérifiées, paiements sécurisés et contrats numériques — partout sur le continent.",
+  text: "Trouver un logement au Bénin, en confiance : annonces contrôlées avant publication, propriétaires à l'identité vérifiée et contrats numériques.",
   author: "Kaabo",
   role: "Louez, en toute confiance",
 };

@@ -149,24 +149,6 @@ export function NeighborhoodsComparator({
               </tr>
             </thead>
             <tbody className="divide-y">
-              <Row label="Standing (référentiel)">
-                {stats.map((s) => (
-                  <td key={s.slug} className="p-3">
-                    <span className="inline-flex">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={
-                            i < s.priceTier
-                              ? "size-3.5 fill-amber-400 text-amber-400"
-                              : "size-3.5 text-gray-300"
-                          }
-                        />
-                      ))}
-                    </span>
-                  </td>
-                ))}
-              </Row>
               <Row label="Biens disponibles">
                 {stats.map((s) => (
                   <td key={s.slug} className="p-3 font-semibold">

@@ -1,0 +1,345 @@
+import "server-only";
+
+import { getPool } from "@/lib/db/pool";
+import { toPublicPoint, type PublicPoint } from "@/lib/geo/public-location";
+import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
+import type { PublicProperty } from "@/lib/queries/properties";
+
+// =============================================================================
+// Recherche publique d'annonces : tous les filtres, le vrai total, la
+// pagination, le tri et la zone de carte. Lecture seule, annonces AVAILABLE
+// uniquement. Les coordonnées renvoyées sont les positions PUBLIQUES
+// (approximatives sauf accord du propriétaire) — jamais la position exacte.
+// =============================================================================
+
+export const SEARCH_SORTS = ["relevance", "recent", "price-asc", "price-desc", "surface-desc"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
+export interface SearchFilters {
+  q?: string;
+  city?: string;
+  neighborhoods?: string[];
+  countryCode?: string;
+  type?: string;
+  listingType?: "RENT" | "SALE";
+  minPrice?: number;
+  maxPrice?: number;
+  minBedrooms?: number;
+  minSurface?: number;
+  maxSurface?: number;
+  verifiedOnly?: boolean;
+  /** Équipements exigés (libellés tels qu'enregistrés sur l'annonce). */
+  amenities?: string[];
+  /** Annonces avec visite 360°. */
+  withPanorama?: boolean;
+  /** Annonces avec vidéo. */
+  withVideo?: boolean;
+  /** Annonces publiées depuis moins de N jours. */
+  publishedWithinDays?: number;
+  /** Annonces mises en avant (boost actif) uniquement. */
+  boostedOnly?: boolean;
+  /** Annonces dont la disponibilité a été confirmée depuis moins de N jours. */
+  confirmedWithinDays?: number;
+  /** Zone visible de la carte : [ouest, sud, est, nord]. */
+  bbox?: [number, number, number, number];
+  sort?: SearchSort;
+  page?: number;
+  perPage?: number;
+}
+
+export interface SearchResultItem extends PublicProperty {
+  city: string | null;
+  neighborhood: string | null;
+  availabilityConfirmedAt: string | null;
+  point: PublicPoint | null;
+}
+
+export interface SearchResult {
+  items: SearchResultItem[];
+  total: number;
+  page: number;
+  perPage: number;
+  pageCount: number;
+}
+
+const DEFAULT_PHOTO = "/images/annonce-sans-photo.svg";
+
+function likePattern(v: string): string {
+  return `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; params: unknown[] } {
+  const where: string[] = [`p.status = 'AVAILABLE'`];
+  const params: unknown[] = [];
+  const add = (clause: (i: number) => string, value: unknown) => {
+    params.push(value);
+    where.push(clause(params.length));
+  };
+
+  if (f.q?.trim()) {
+    add(
+      (i) => `(p.title ILIKE $${i} OR p.address ILIKE $${i} OR p.city ILIKE $${i} OR p.neighborhood ILIKE $${i})`,
+      likePattern(f.q.trim()),
+    );
+  }
+  if (f.city?.trim()) {
+    // `city` est renseignée pour les nouvelles annonces ; les anciennes n'ont
+    // que l'adresse texte.
+    add((i) => `(lower(p.city) = lower($${i}) OR (p.city IS NULL AND p.address ILIKE '%' || $${i} || '%'))`, f.city.trim());
+  }
+  if (f.neighborhoods?.length) {
+    add((i) => `lower(p.neighborhood) = ANY($${i}::text[])`, f.neighborhoods.map((n) => n.toLowerCase()));
+  }
+  if (f.countryCode) add((i) => `(p.country_code = $${i} OR p.country_code IS NULL)`, f.countryCode.toUpperCase());
+  if (f.type) add((i) => `p.property_type::text = $${i}`, f.type);
+  if (f.listingType) add((i) => `p.listing_type::text = $${i}`, f.listingType);
+  if (isNum(f.minPrice)) add((i) => `p.price >= $${i}`, f.minPrice);
+  if (isNum(f.maxPrice)) add((i) => `p.price <= $${i}`, f.maxPrice);
+  if (isNum(f.minBedrooms)) add((i) => `p.bedrooms >= $${i}`, f.minBedrooms);
+  if (isNum(f.minSurface)) add((i) => `p.square_meters >= $${i}`, f.minSurface);
+  if (isNum(f.maxSurface)) add((i) => `p.square_meters <= $${i}`, f.maxSurface);
+  if (f.verifiedOnly) where.push(`u.is_verified = true`);
+  if (f.amenities?.length) add((i) => `p.amenities @> $${i}::text[]`, f.amenities);
+  if (f.withPanorama) where.push(`(p.panorama_url IS NOT NULL OR jsonb_array_length(p.panorama_scenes) > 0)`);
+  if (f.withVideo) where.push(`EXISTS (SELECT 1 FROM public.property_videos v WHERE v.property_id = p.id)`);
+  if (isNum(f.publishedWithinDays)) {
+    add((i) => `p.created_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.publishedWithinDays);
+  }
+  if (f.boostedOnly) add((i) => `p.id = ANY($${i}::uuid[])`, [...boosted]);
+  if (isNum(f.confirmedWithinDays)) {
+    add((i) => `p.availability_confirmed_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.confirmedWithinDays);
+  }
+  if (f.bbox && f.bbox.every((n) => Number.isFinite(n))) {
+    const [w, s, e, n] = f.bbox;
+    params.push(w, s, e, n);
+    const i = params.length - 3;
+    where.push(
+      `p.location IS NOT NULL AND p.location_accuracy IS DISTINCT FROM 'CITY'
+       AND p.location::geometry && ST_MakeEnvelope($${i}, $${i + 1}, $${i + 2}, $${i + 3}, 4326)`,
+    );
+  }
+  return { sql: where.join(" AND "), params };
+}
+
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function orderBy(sort: SearchSort | undefined, boostedParam: number | null): string {
+  const boost = boostedParam ? `(p.id = ANY($${boostedParam}::uuid[])) DESC, ` : "";
+  switch (sort) {
+    case "price-asc":
+      return `p.price ASC, p.created_at DESC, p.id`;
+    case "price-desc":
+      return `p.price DESC, p.created_at DESC, p.id`;
+    case "surface-desc":
+      return `p.square_meters DESC NULLS LAST, p.created_at DESC, p.id`;
+    case "recent":
+      return `p.created_at DESC, p.id`;
+    default:
+      // Pertinence : annonces sponsorisées, puis disponibilité confirmée
+      // récemment, puis les plus récentes.
+      return `${boost}p.availability_confirmed_at DESC NULLS LAST, p.created_at DESC, p.id`;
+  }
+}
+
+interface Row {
+  id: string;
+  title: string;
+  description: string | null;
+  listing_type: string | null;
+  price: string;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  square_meters: number | null;
+  property_type: string;
+  status: string;
+  address: string | null;
+  city: string | null;
+  neighborhood: string | null;
+  amenities: string[] | null;
+  views_count: number | null;
+  created_at: Date;
+  availability_confirmed_at: Date | null;
+  panorama_url: string | null;
+  panorama_scenes: Array<{ url: string; label?: string }> | null;
+  location_accuracy: string | null;
+  exact_location_public: boolean;
+  lat: number | null;
+  lng: number | null;
+  photos: string[] | null;
+  owner_id: string | null;
+  owner_first_name: string | null;
+  owner_last_name: string | null;
+  owner_role: string | null;
+  owner_verified: boolean | null;
+}
+
+const SELECT = `
+  p.id, p.title, p.description, p.listing_type::text AS listing_type, p.price,
+  p.bedrooms, p.bathrooms, p.square_meters, p.property_type::text AS property_type,
+  p.status::text AS status, p.address, p.city, p.neighborhood, p.amenities,
+  p.views_count, p.created_at, p.availability_confirmed_at,
+  p.panorama_url, p.panorama_scenes, p.location_accuracy, p.exact_location_public,
+  ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
+  (SELECT array_agg(ph.photo_url ORDER BY ph.display_order)
+     FROM public.property_photos ph WHERE ph.property_id = p.id) AS photos,
+  u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
+  u.role::text AS owner_role, u.is_verified AS owner_verified
+`;
+
+function mapRow(r: Row, boosted: Set<string>): SearchResultItem {
+  const photos = r.photos?.filter(Boolean) ?? [];
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description ?? "",
+    listingType: r.listing_type ?? "RENT",
+    price: Number(r.price),
+    bedrooms: r.bedrooms ?? 0,
+    bathrooms: r.bathrooms ?? 0,
+    sqm: r.square_meters ?? 0,
+    type: r.property_type,
+    status: r.status,
+    address: publicAddress(r),
+    city: r.city,
+    neighborhood: r.neighborhood,
+    amenities: r.amenities ?? [],
+    viewsCount: r.views_count ?? 0,
+    createdAt: r.created_at.toISOString(),
+    availabilityConfirmedAt: r.availability_confirmed_at?.toISOString() ?? null,
+    primaryPhotoUrl: photos[0] ?? DEFAULT_PHOTO,
+    photos: photos.length > 0 ? photos : [DEFAULT_PHOTO],
+    panoramaUrl: r.panorama_url,
+    panoramaScenes: r.panorama_scenes ?? [],
+    isBoosted: boosted.has(r.id),
+    owner: r.owner_id
+      ? {
+          id: r.owner_id,
+          firstName: r.owner_first_name ?? "",
+          lastName: r.owner_last_name ?? "",
+          role: r.owner_role ?? "OWNER",
+          isVerified: Boolean(r.owner_verified),
+        }
+      : null,
+    point: toPublicPoint(r.id, r.lat, r.lng, {
+      exactAllowed: r.exact_location_public,
+      accuracy: r.location_accuracy,
+    }),
+  };
+}
+
+/**
+ * Adresse affichable publiquement : « Quartier, Ville » quand ces champs
+ * existent ; l'adresse complète seulement si le propriétaire l'a autorisé
+ * (ou pour les anciennes annonces qui n'ont que ce champ).
+ */
+export function publicAddress(r: {
+  address: string | null;
+  city: string | null;
+  neighborhood: string | null;
+  exact_location_public: boolean;
+}): string {
+  if (r.exact_location_public && r.address) return r.address;
+  const parts = [r.neighborhood, r.city].filter(Boolean);
+  if (parts.length > 0) return parts.join(", ");
+  return r.address ?? "";
+}
+
+export async function searchPublicProperties(filters: SearchFilters = {}): Promise<SearchResult> {
+  const perPage = Math.min(Math.max(filters.perPage ?? 24, 1), 96);
+  const page = Math.max(filters.page ?? 1, 1);
+  const empty: SearchResult = { items: [], total: 0, page, perPage, pageCount: 0 };
+
+  try {
+    const pool = getPool();
+    const boosted = await getActiveBoostedPropertyIds();
+    const { sql: where, params } = buildWhere(filters, boosted);
+
+    const from = `FROM public.properties p LEFT JOIN public.users u ON u.id = p.owner_id WHERE ${where}`;
+    const count = await pool.query<{ n: string }>(`SELECT count(*) AS n ${from}`, params);
+    const total = Number(count.rows[0]?.n ?? 0);
+    if (total === 0) return empty;
+
+    const listParams = [...params];
+    let boostedParam: number | null = null;
+    if (boosted.size > 0) {
+      listParams.push([...boosted]);
+      boostedParam = listParams.length;
+    }
+    listParams.push(perPage, (page - 1) * perPage);
+    const rows = await pool.query<Row>(
+      `SELECT ${SELECT} ${from}
+        ORDER BY ${orderBy(filters.sort, boostedParam)}
+        LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+      listParams,
+    );
+
+    return {
+      items: rows.rows.map((r) => mapRow(r, boosted)),
+      total,
+      page,
+      perPage,
+      pageCount: Math.ceil(total / perPage),
+    };
+  } catch (err) {
+    console.error("[queries/property-search]", err instanceof Error ? err.message : err);
+    return empty;
+  }
+}
+
+export interface MapMarker {
+  id: string;
+  title: string;
+  price: number;
+  listingType: string;
+  type: string;
+  bedrooms: number;
+  photo: string | null;
+  area: string;
+  lat: number;
+  lng: number;
+  exact: boolean;
+  verified: boolean;
+}
+
+/** Marqueurs de la carte pour les mêmes filtres (max 500, sans pagination). */
+export async function searchMapMarkers(filters: SearchFilters = {}): Promise<MapMarker[]> {
+  try {
+    const { sql: where, params } = buildWhere(filters, await getActiveBoostedPropertyIds());
+    const rows = await getPool().query<Row>(
+      `SELECT ${SELECT}
+         FROM public.properties p LEFT JOIN public.users u ON u.id = p.owner_id
+        WHERE ${where} AND p.location IS NOT NULL AND p.location_accuracy IS DISTINCT FROM 'CITY'
+        ORDER BY p.created_at DESC
+        LIMIT 500`,
+      params,
+    );
+    const out: MapMarker[] = [];
+    for (const r of rows.rows) {
+      const point = toPublicPoint(r.id, r.lat, r.lng, {
+        exactAllowed: r.exact_location_public,
+        accuracy: r.location_accuracy,
+      });
+      if (!point) continue;
+      out.push({
+        id: r.id,
+        title: r.title,
+        price: Number(r.price),
+        listingType: r.listing_type ?? "RENT",
+        type: r.property_type,
+        bedrooms: r.bedrooms ?? 0,
+        photo: r.photos?.[0] ?? null,
+        area: publicAddress(r),
+        lat: point.lat,
+        lng: point.lng,
+        exact: point.exact,
+        verified: Boolean(r.owner_verified),
+      });
+    }
+    return out;
+  } catch (err) {
+    console.error("[queries/property-search] markers", err instanceof Error ? err.message : err);
+    return [];
+  }
+}

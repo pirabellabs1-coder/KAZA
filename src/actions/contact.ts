@@ -1,5 +1,6 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -142,6 +143,7 @@ async function persistContactMessage(args: {
 export async function sendContactMessage(
   formData: unknown,
 ): Promise<ContactResult> {
+  if (!(await rateLimit("contact", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = ContactSchema.safeParse(formData);
   if (!parsed.success) {
     return { success: false, error: "Formulaire invalide." };
@@ -205,6 +207,7 @@ export async function sendContactMessage(
 export async function submitContactMessage(
   input: SubmitContactInput,
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await rateLimit("contact", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = SubmitContactSchema.safeParse(input);
   if (!parsed.success) {
     return {

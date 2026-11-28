@@ -13,7 +13,7 @@ import { createClient } from "@/lib/db/server";
 // =============================================================================
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 // TODO : générer les types complets depuis Supabase (`gen types`) — pour
 // l'instant on utilise un client "loose" car le schéma `Database` exporté

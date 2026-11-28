@@ -1,5 +1,6 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { z } from "zod";
 
@@ -34,6 +35,7 @@ export type NewsletterResult = {
 export async function subscribeNewsletter(
   input: unknown,
 ): Promise<NewsletterResult> {
+  if (!(await rateLimit("newsletter", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = Schema.safeParse(input);
   if (!parsed.success) {
     return {

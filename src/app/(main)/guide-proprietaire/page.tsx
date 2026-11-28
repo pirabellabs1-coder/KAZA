@@ -53,10 +53,10 @@ export const metadata: Metadata = {
 };
 
 const stats = [
-  { value: 5, label: "Pays couverts", description: "Bénin, Côte d'Ivoire, Togo, Sénégal, Niger" },
-  { value: 100, suffix: "%", label: "Annonces vérifiées", description: "Contrôle qualité systématique" },
+  { value: 1, label: "Pays ouvert", description: "Le Bénin d'abord, puis l'Afrique de l'Ouest" },
+  { value: 100, suffix: "%", label: "Annonces contrôlées", description: "Chaque annonce est relue avant publication" },
   { value: 0, suffix: " FCFA", label: "Inscription", description: "Publier une annonce est gratuit" },
-  { value: 24, suffix: "/7", label: "Support dédié", description: "Une équipe à votre écoute" },
+  { value: 2, suffix: " %", label: "Commission", description: "Uniquement sur les loyers perçus via Kaabo" },
 ];
 
 const whyKaza = [

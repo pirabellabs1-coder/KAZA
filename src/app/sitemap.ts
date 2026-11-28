@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
 import type { SupabaseClient } from "@/lib/db/types";
 
 import { createAdminClient } from "@/lib/db/admin";
-import { JOBS } from "@/app/(main)/carrieres/page";
+import { listPublishedJobOffers } from "@/lib/queries/careers";
 import { BLOG_ARTICLES } from "@/lib/blog-data";
 
 // =============================================================================
@@ -118,7 +118,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  const jobUrls: SitemapEntry[] = JOBS.map((job) => ({
+  // Uniquement les offres réellement publiées en base.
+  const publishedJobs = await listPublishedJobOffers().catch(() => []);
+  const jobUrls: SitemapEntry[] = publishedJobs.map((job) => ({
     url: `${BASE_URL}/carrieres/${job.slug}`,
     lastModified: now,
     changeFrequency: "weekly",

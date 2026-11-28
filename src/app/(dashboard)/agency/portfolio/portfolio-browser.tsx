@@ -31,7 +31,7 @@ import { formatFcfa } from "@/lib/utils";
 import type { OwnerProperty } from "@/lib/queries/owner-properties";
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 const TYPE_LABELS: Record<string, string> = {
   APARTMENT: "Appartement",
   HOUSE: "Maison",

@@ -29,8 +29,8 @@ export function JsonLd({ baseUrl }: JsonLdProps) {
     url: baseUrl,
     logo: `${baseUrl}/icons/icon-512.svg`,
     description:
-      "La plus grande plateforme d'immobilier panafricaine. Location d'appartements, maisons et colocations partout en Afrique.",
-    areaServed: "Africa",
+      "Plateforme immobilière au Bénin : location et vente d'appartements, maisons et colocations, avec annonces contrôlées avant publication.",
+    areaServed: "Bénin",
     sameAs: SOCIAL_LINKS,
   };
 

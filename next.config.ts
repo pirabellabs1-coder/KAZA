@@ -9,6 +9,7 @@ const projectRoot = path.resolve(__dirname);
 const nextConfig: NextConfig = {
   // Image Docker minimale (déploiement AWS EC2) : serveur Node autonome.
   output: "standalone",
+  poweredByHeader: false,
   outputFileTracingRoot: projectRoot,
   turbopack: { root: projectRoot },
   // Les uploads photo passent par une server action (FormData). Défaut Next =

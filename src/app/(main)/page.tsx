@@ -31,14 +31,14 @@ const OG_IMAGE =
 export const metadata: Metadata = {
   title: "Kaabo — Louer ou acheter un logement partout en Afrique",
   description:
-    "Louez ou achetez appartements, maisons, terrains et colocations en Afrique de l'Ouest. Annonces vérifiées, paiements sécurisés et contrats numériques.",
+    "Louez ou achetez appartements, maisons, terrains et colocations au Bénin. Annonces contrôlées avant publication, propriétaires vérifiés et contrats numériques.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
     title: "Kaabo — Louer ou acheter un logement partout en Afrique",
     description:
-      "Location et vente immobilière : annonces vérifiées, paiements sécurisés et contrats numériques. En toute confiance en Afrique de l'Ouest.",
+      "Location et vente immobilière au Bénin : annonces contrôlées avant publication, propriétaires vérifiés et contrats numériques.",
     url: "/",
     type: "website",
     siteName: "Kaabo",
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Kaabo — Louer ou acheter un logement partout en Afrique",
     description:
-      "Location et vente immobilière : annonces vérifiées, paiements sécurisés et contrats numériques partout en Afrique.",
+      "Location et vente immobilière au Bénin : annonces contrôlées, propriétaires vérifiés, contrats numériques.",
     images: [OG_IMAGE],
   },
 };
@@ -91,8 +91,8 @@ export default async function HomePage() {
     {
       value: 100,
       suffix: "%",
-      label: "Paiements sécurisés",
-      description: "Fonds en séquestre jusqu'à la remise des clés",
+      label: "Annonces contrôlées",
+      description: "Chaque annonce est relue par notre équipe avant publication",
     },
     {
       value: 2,
@@ -106,9 +106,9 @@ export default async function HomePage() {
       description: "Propriétaires, locataires, étudiants, agences & acheteurs",
     },
     {
-      value: 5,
-      label: "Pays couverts",
-      description: "Bénin, Côte d'Ivoire, Togo, Sénégal, Niger",
+      value: 1,
+      label: "Pays ouvert",
+      description: "Le Bénin d'abord, puis l'Afrique de l'Ouest",
     },
   ];
 
@@ -146,7 +146,7 @@ export default async function HomePage() {
           <FadeIn>
             <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-medium text-white backdrop-blur-md sm:text-sm">
               <Sparkles className="size-3.5 text-kaza-green" aria-hidden />
-              La plus grande plateforme d&apos;immobilier en Afrique
+              L&apos;immobilier en confiance, d&apos;abord au Bénin
             </span>
           </FadeIn>
 
@@ -160,8 +160,8 @@ export default async function HomePage() {
 
           <FadeIn delay={300}>
             <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg lg:text-xl">
-              À louer ou à acheter : annonces vérifiées, paiements 100%
-              sécurisés et contrats numériques.
+              À louer ou à acheter : annonces contrôlées par notre équipe,
+              propriétaires vérifiés et contrats numériques.
               <br className="hidden sm:block" />
               Toute la confiance d&apos;une plateforme moderne, sans
               intermédiaire.
@@ -179,9 +179,9 @@ export default async function HomePage() {
           <FadeIn delay={600}>
             <ul className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-white/90">
               {[
-                "Annonces vérifiées",
-                "Paiements 100% sécurisés",
-                "Contrats numériques légaux",
+                "Annonces contrôlées avant publication",
+                "Propriétaires à l'identité vérifiée",
+                "Contrats numériques",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2">
                   <CheckCircle2

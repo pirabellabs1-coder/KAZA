@@ -175,16 +175,6 @@ export default function HowItWorksPage() {
             ))}
           </div>
 
-          <RevealOnScroll>
-            <div className="mt-16 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Users className="size-4 text-kaza-blue" />
-              <span>
-                Déjà plus de{" "}
-                <strong className="font-semibold text-kaza-navy">10 000</strong>{" "}
-                utilisateurs vérifiés sur Kaabo
-              </span>
-            </div>
-          </RevealOnScroll>
         </div>
       </section>
 

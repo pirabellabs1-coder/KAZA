@@ -335,12 +335,6 @@ export async function signContract(
     };
   }
 
-  // Mode démo : pas de DB, on retourne un succès simulé.
-  const { isDemoMode } = await import("@/lib/auth/demo-mode");
-  if (isDemoMode()) {
-    return { success: true, status: "SIGNED" };
-  }
-
   const supabase = await createClient();
   const {
     data: { user },

@@ -18,7 +18,10 @@ import { z } from "zod";
 import { createClient } from "@/lib/db/server";
 import type { Message } from "@/types/properties";
 
-import { createNotification, type ActionResult } from "./notifications";
+import { displayName, notifyUser } from "@/lib/notifications/events";
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
+
+import { type ActionResult } from "./notifications";
 
 // TODO: type manquant - voir note dans `properties.ts`.
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -88,6 +91,11 @@ export async function sendMessage(
     };
   }
 
+  // Anti-abus : 30 messages par 5 minutes et par expéditeur.
+  if (!(await rateLimit("message", 30, 300_000, user.id))) {
+    return { success: false, error: TOO_MANY };
+  }
+
   const insert = {
     sender_id: user.id,
     recipient_id: parsed.data.conversationId,
@@ -106,12 +114,28 @@ export async function sendMessage(
     return { success: false, error: "Impossible d'envoyer le message." };
   }
 
-  await createNotification(supabase, {
+  // Le message est enregistré : on prévient le destinataire (jamais
+  // l'expéditeur). Un seul e-mail par conversation toutes les 15 minutes,
+  // pour ne pas en envoyer un à chaque message d'un échange en cours.
+  const senderName = await displayName(user.id);
+  await notifyUser({
     userId: parsed.data.conversationId,
-    type: "MESSAGE_RECEIVED",
-    title: "Nouveau message",
+    actorId: user.id,
+    type: "message_received",
+    title: `Nouveau message de ${senderName}`,
     body: parsed.data.content.slice(0, 120),
     link: `/messages/${user.id}`,
+    eventRef: `message:${(data as { id?: string }).id ?? "?"}`,
+    email: {
+      subject: `Nouveau message de ${senderName} sur Kaabo`,
+      paragraphs: [
+        `${senderName} vous a écrit sur Kaabo.`,
+        "Pour votre sécurité, lisez et répondez depuis la messagerie Kaabo, et ne versez jamais d'argent avant d'avoir visité le logement.",
+      ],
+      buttonLabel: "Lire le message",
+    },
+    emailThrottleSeconds: 900,
+    emailThrottleKey: `conversation:${user.id}`,
   });
 
   revalidatePath("/messages");

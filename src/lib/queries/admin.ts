@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/db/admin";
 // =============================================================================
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;

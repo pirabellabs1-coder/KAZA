@@ -1,5 +1,6 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -11,7 +12,6 @@ import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { createEmailOtp, verifyEmailOtp, type OtpPurpose } from "@/lib/auth/otp";
 import { track } from "@/lib/analytics/track";
-import { DEMO_SESSION_COOKIE } from "@/lib/auth/demo-session";
 import { ROLE_LANDING as ROLE_LANDING_SHARED } from "@/lib/auth/landing";
 import { signupSchema, type LoginFormData, type SignupFormData } from "@/validators/auth";
 
@@ -73,7 +73,7 @@ function adminClient(): SupabaseClient {
  */
 async function clearDemoSessionCookie() {
   const store = await cookies();
-  store.delete(DEMO_SESSION_COOKIE);
+  store.delete("kaza-demo-session"); // ancien cookie de démo, nettoyé au passage
 }
 
 /** Retourne l'id du compte associé à un email (ou null s'il n'existe pas). */
@@ -249,6 +249,7 @@ function parseSignup(data: SignupFormData): { data: SignupFormData } | { error: 
 export async function requestSignupCode(
   rawData: SignupFormData,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("signup", 6, 900_000))) return { error: TOO_MANY };
   const checked = parseSignup(rawData);
   if ("error" in checked) return { error: checked.error };
   const data = checked.data;
@@ -370,6 +371,13 @@ async function createAndSignIn(rawData: SignupFormData): Promise<AuthResult> {
 // LOGIN — Supabase Auth
 // =============================================================================
 export async function login(data: LoginFormData): Promise<AuthResult> {
+  // 10 essais / 10 min par adresse IP, et 8 par compte visé (anti-force brute).
+  if (
+    !(await rateLimit("login", 10, 600_000)) ||
+    !(await rateLimit("login-account", 8, 600_000, String(data.email ?? "").trim().toLowerCase()))
+  ) {
+    return { error: TOO_MANY };
+  }
   const supabase = await createClient();
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email: data.email,
@@ -418,6 +426,7 @@ export async function login(data: LoginFormData): Promise<AuthResult> {
 export async function loginAsAdmin(
   data: LoginFormData,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("admin-login", 6, 900_000))) return { error: TOO_MANY };
   const supabase = await createClient();
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email: data.email,
@@ -553,6 +562,7 @@ export async function logout(): Promise<void> {
 export async function requestPasswordResetCode(
   rawEmail: string,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("password-reset", 5, 900_000))) return { error: TOO_MANY };
   const email = rawEmail?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 

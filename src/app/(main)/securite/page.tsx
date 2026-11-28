@@ -47,10 +47,10 @@ export const metadata: Metadata = {
 };
 
 const stats = [
-  { value: 100, suffix: "%", label: "Identités vérifiées", description: "KYC obligatoire pour tous" },
-  { value: 24, suffix: "/7", label: "Surveillance anti-fraude", description: "Détection continue des comportements suspects" },
-  { value: 256, label: "Chiffrement AES", description: "Standard bancaire" },
-  { value: 100, suffix: "%", label: "Paiements sécurisés", description: "Séquestre & traçabilité" },
+  { value: 100, suffix: "%", label: "Annonces contrôlées", description: "Chaque annonce est relue avant publication" },
+  { value: 2, label: "Facteurs de connexion", description: "Double authentification disponible pour tous les comptes" },
+  { value: 256, label: "Chiffrement AES", description: "Données et pièces d'identité chiffrées au repos" },
+  { value: 0, label: "Position exacte publiée", description: "L'adresse précise d'un logement n'est partagée qu'avec l'accord du propriétaire" },
 ];
 
 const pillars = [

@@ -198,6 +198,16 @@ export async function createProperty(
       parsed.data.locationLatitude,
       parsed.data.locationLongitude
     ),
+    country_code: parsed.data.countryCode?.toUpperCase() ?? null,
+    city: parsed.data.city || null,
+    neighborhood: parsed.data.neighborhood || null,
+    location_accuracy:
+      typeof parsed.data.locationLatitude === "number" &&
+      typeof parsed.data.locationLongitude === "number"
+        ? (parsed.data.locationAccuracy ?? "PIN")
+        : null,
+    // Par défaut, l'adresse et la position exactes restent privées.
+    exact_location_public: parsed.data.exactLocationPublic ?? false,
     status: initialStatus,
   };
 
@@ -288,7 +298,12 @@ export async function updateProperty(
       rest.locationLatitude,
       rest.locationLongitude
     );
+    update.location_accuracy = update.location ? (rest.locationAccuracy ?? "PIN") : null;
   }
+  if (rest.countryCode !== undefined) update.country_code = rest.countryCode.toUpperCase();
+  if (rest.city !== undefined) update.city = rest.city || null;
+  if (rest.neighborhood !== undefined) update.neighborhood = rest.neighborhood || null;
+  if (rest.exactLocationPublic !== undefined) update.exact_location_public = rest.exactLocationPublic;
 
   const { data, error } = await supabase
     .from("properties")

@@ -47,7 +47,7 @@ export interface PublicProperty {
 }
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 /**
  * Liste les propriétés publiquement visibles (AVAILABLE), avec leur 1ère photo.
@@ -73,6 +73,7 @@ export async function listPublicProperties(
       `
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
+      city, neighborhood, exact_location_public,
       views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
@@ -117,7 +118,7 @@ export async function listPublicProperties(
       sqm: (p.square_meters as number) ?? 0,
       type: p.property_type as string,
       status: p.status as string,
-      address: p.address as string,
+      address: displayAddress(p, false),
       amenities: (p.amenities as string[]) ?? [],
       viewsCount: (p.views_count as number) ?? 0,
       createdAt: p.created_at as string,
@@ -145,6 +146,23 @@ export async function listPublicProperties(
   return mapped;
 }
 
+/**
+ * Adresse affichable : l'adresse complète pour le propriétaire (ou si celui-ci
+ * a choisi de la rendre publique) ; sinon seulement « Quartier, Ville ».
+ * Les anciennes annonces sans ville structurée gardent leur adresse d'origine.
+ */
+function displayAddress(
+  row: { address?: unknown; city?: unknown; neighborhood?: unknown; exact_location_public?: unknown },
+  fullAllowed: boolean,
+): string {
+  const address = typeof row.address === "string" ? row.address : "";
+  if (fullAllowed || row.exact_location_public === true) return address;
+  const parts = [row.neighborhood, row.city].filter(
+    (x): x is string => typeof x === "string" && x.trim().length > 0,
+  );
+  return parts.length > 0 ? parts.join(", ") : address;
+}
+
 /** Récupère une propriété par id, avec toutes ses photos */
 export async function getPropertyById(
   id: string,
@@ -156,6 +174,7 @@ export async function getPropertyById(
       `
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
+      city, neighborhood, exact_location_public, owner_id,
       views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
@@ -173,6 +192,13 @@ export async function getPropertyById(
     ?.map((ph) => ph.photo_url) ?? [];
   const ownerRow = Array.isArray(data.owner) ? data.owner[0] : data.owner;
   const boostedIds = await getActiveBoostedPropertyIds();
+  const {
+    data: { user: viewer },
+  } = await supabase.auth.getUser();
+  // Le propriétaire et l'administration voient l'adresse complète.
+  const isOwnerView = Boolean(
+    viewer && (viewer.id === (data.owner_id as string) || viewer.user_metadata?.role === "ADMIN"),
+  );
   return {
     id: data.id as string,
     title: data.title as string,
@@ -184,7 +210,7 @@ export async function getPropertyById(
     sqm: (data.square_meters as number) ?? 0,
     type: data.property_type as string,
     status: data.status as string,
-    address: data.address as string,
+    address: displayAddress(data, isOwnerView),
     amenities: (data.amenities as string[]) ?? [],
     viewsCount: (data.views_count as number) ?? 0,
     createdAt: data.created_at as string,

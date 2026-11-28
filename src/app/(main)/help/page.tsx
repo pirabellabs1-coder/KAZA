@@ -306,6 +306,7 @@ export default function HelpPage() {
       </section>
 
       {/* ===== ARTICLES POPULAIRES ================================== */}
+      {popularArticles.length > 0 && (
       <section className="bg-gradient-to-b from-gray-50 to-white py-24">
         <div className="mx-auto max-w-7xl px-4 lg:px-8">
           <RevealOnScroll>
@@ -350,6 +351,7 @@ export default function HelpPage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ===== CONTACT DIRECT ======================================= */}
       <section className="bg-white py-24">

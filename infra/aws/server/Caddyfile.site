@@ -7,6 +7,9 @@
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		# Politique de contenu : scripts et styles du site uniquement ; les tuiles
+		# de carte viennent d'OpenFreeMap, les envois de fichiers vont vers S3.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' https://*.amazonaws.com https://tiles.openfreemap.org; worker-src 'self' blob:; frame-src https:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://*.amazonaws.com; object-src 'none'"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
 		-Server
 	}

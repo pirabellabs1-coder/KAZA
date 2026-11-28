@@ -317,8 +317,7 @@ export default async function BlogArticlePage({
           </h2>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-white/80 sm:text-xl">
             Trouvez votre logement, publiez votre bien ou pilotez votre
-            patrimoine en quelques minutes — la plus grande plateforme
-            immobilière d&apos;Afrique vous attend.
+            patrimoine en quelques minutes sur Kaabo.
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <Button

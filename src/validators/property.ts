@@ -59,6 +59,7 @@ export const propertyFormSchema = z.object({
   addressLine: z.string().min(5, "Adresse précise requise"),
   lat: z.number().optional(),
   lng: z.number().optional(),
+  locationAccuracy: z.enum(["GPS", "PIN", "CITY"]).optional(),
   landmark: z.string().optional(),
 
   // Étape 3 : Caractéristiques
@@ -389,6 +390,15 @@ export const createPropertySchema = z.object({
     .min(-180, "Longitude invalide")
     .max(180, "Longitude invalide")
     .optional(),
+  // Localisation structurée (recherche fiable par ville / quartier).
+  countryCode: z.string().length(2).optional(),
+  city: z.string().trim().max(80).optional(),
+  neighborhood: z.string().trim().max(80).optional(),
+  // D'où vient la position : relevée sur place (GPS), placée à la main sur la
+  // carte (PIN) ou simple centre-ville faute de mieux (CITY).
+  locationAccuracy: z.enum(["GPS", "PIN", "CITY"]).optional(),
+  // Le propriétaire accepte-t-il d'afficher l'adresse et la position exactes ?
+  exactLocationPublic: z.boolean().optional(),
 });
 
 export type CreatePropertyFormData = z.infer<typeof createPropertySchema>;

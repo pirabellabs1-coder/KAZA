@@ -37,7 +37,7 @@ export async function sendEmail(
   html: string,
 ): Promise<EmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.NOTIFICATIONS_FROM_EMAIL ?? 'noreply@kaza.africa';
+  const fromEmail = process.env.NOTIFICATIONS_FROM_EMAIL ?? 'noreply@immo-kaabo.com';
   const fromName = process.env.NOTIFICATIONS_FROM_NAME ?? 'Kaabo';
   const from = `${fromName} <${fromEmail}>`;
 

@@ -23,7 +23,6 @@ import {
   LayoutGrid,
   List,
   MapPin,
-  Map as MapIcon,
   Maximize,
   Megaphone,
   ScrollText,
@@ -42,10 +41,13 @@ import {
   type Neighborhood,
 } from "@/lib/geo/locations";
 import { formatFcfa } from "@/lib/utils";
+import { type PublicProperty } from "@/lib/queries/properties";
 import {
-  listPublicProperties,
-  type PublicProperty,
-} from "@/lib/queries/properties";
+  searchPublicProperties,
+  SEARCH_SORTS,
+  type SearchSort,
+} from "@/lib/queries/property-search";
+import { SortSelect } from "@/components/search/sort-select";
 import { getGeoStats } from "@/lib/queries/geo-stats";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -142,17 +144,14 @@ interface SearchParams {
   maxPrice?: string;
   minSurface?: string;
   maxSurface?: string;
-  rooms?: string;
   bedrooms?: string;
   sort?: string;
   view?: string;
   page?: string;
   perPage?: string;
-  // amenities (csv)
-  amenities?: string;
-  // targets (csv)
-  targets?: string;
-  // characteristics
+  // équipements (cases à cocher : une ou plusieurs valeurs)
+  amenities?: string | string[];
+  // caractéristiques
   premium?: string;
   vr360?: string;
   video?: string;
@@ -183,19 +182,33 @@ function normalizePropertyType(value: string | undefined): string | undefined {
   return LEGACY_TYPE_MAP[value] ?? value;
 }
 
-const SORT_OPTIONS = [
+const SORT_OPTIONS: { value: SearchSort; label: string }[] = [
   { value: "relevance", label: "Pertinence" },
-  { value: "price_asc", label: "Prix croissant" },
-  { value: "price_desc", label: "Prix décroissant" },
-  { value: "surface_desc", label: "Surface (grand → petit)" },
   { value: "recent", label: "Plus récent" },
-  { value: "rating", label: "Mieux notés" },
+  { value: "price-asc", label: "Prix croissant" },
+  { value: "price-desc", label: "Prix décroissant" },
+  { value: "surface-desc", label: "Surface (grand → petit)" },
 ];
+
+function normalizeSort(value: string | undefined): SearchSort {
+  const v = (value ?? "").replace("_", "-");
+  return (SEARCH_SORTS as readonly string[]).includes(v) ? (v as SearchSort) : "relevance";
+}
+
+function asList(value: string | string[] | undefined): string[] {
+  if (!value) return [];
+  return (Array.isArray(value) ? value : value.split(",")).map((v) => v.trim()).filter(Boolean);
+}
+
+function toNumber(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
 
 const VIEWS = [
   { value: "grid", label: "Grille", icon: LayoutGrid },
   { value: "list", label: "Liste", icon: List },
-  { value: "map", label: "Carte", icon: MapIcon },
 ];
 
 const POPULAR_SEARCHES = [
@@ -220,6 +233,7 @@ const POPULAR_FALLBACK_CITIES = [
   "Casablanca",
 ];
 
+// Clé d'URL → libellé exactement tel qu'enregistré sur l'annonce à la publication.
 const AMENITIES = [
   { key: "furnished", label: "Meublé" },
   { key: "ac", label: "Climatisation" },
@@ -231,22 +245,12 @@ const AMENITIES = [
   { key: "elevator", label: "Ascenseur" },
   { key: "internet", label: "Internet" },
   { key: "security", label: "Sécurité 24/7" },
-  { key: "pets", label: "Animaux OK" },
-  { key: "smoking", label: "Fumeur OK" },
-];
-
-const TARGETS = [
-  { key: "etudiant", label: "Étudiant" },
-  { key: "famille", label: "Famille" },
-  { key: "pro", label: "Professionnel" },
-  { key: "expat", label: "Expatrié" },
-  { key: "court", label: "Court terme" },
-  { key: "long", label: "Long terme" },
+  { key: "generator", label: "Groupe électrogène" },
+  { key: "pets", label: "Animaux acceptés" },
 ];
 
 const TRUST_BADGES = [
   { icon: ShieldCheck, label: "Identités vérifiées" },
-  { icon: Wallet, label: "Paiement sécurisé" },
   { icon: Compass, label: "Visites organisées" },
   { icon: ScrollText, label: "Contrats juridiques" },
 ];
@@ -275,30 +279,19 @@ const COUNTRY_COUNTS_FALLBACK: Record<string, number> = {
 
 const CITY_COUNTS_FALLBACK: Record<string, number> = {};
 
-const PRICE_TIER_LABEL: Record<number, string> = {
-  1: "€",
-  2: "€€",
-  3: "€€",
-  4: "€€€",
-  5: "€€€€",
-};
 
-const PRICE_TIER_COLOR: Record<number, string> = {
-  1: "text-emerald-600",
-  2: "text-emerald-600",
-  3: "text-kaza-blue",
-  4: "text-amber-600",
-  5: "text-rose-600",
-};
 
 function buildSearchUrl(
   base: SearchParams,
   patch: Partial<Record<keyof SearchParams, string | undefined>>,
 ): string {
   const sp = new URLSearchParams();
-  const merged = { ...base, ...patch };
+  const merged: Record<string, string | string[] | undefined> = { ...base, ...patch };
+  // Tout changement de filtre ou de tri ramène à la première page.
+  if (!("page" in patch)) delete merged.page;
   Object.entries(merged).forEach(([k, v]) => {
-    if (v !== undefined && v !== "" && v !== null) sp.set(k, String(v));
+    if (Array.isArray(v)) v.filter(Boolean).forEach((item) => sp.append(k, item));
+    else if (v !== undefined && v !== "" && v !== null) sp.set(k, String(v));
   });
   const qs = sp.toString();
   return qs ? `/search?${qs}` : "/search";
@@ -329,9 +322,9 @@ export default async function SearchPage({
   const params = await searchParams;
   const country = params.country ?? "all";
   const citySlug = params.city ?? "";
-  const view = params.view ?? "grid";
-  const sort = params.sort ?? "relevance";
-  const perPage = parseInt(params.perPage ?? "24", 10);
+  const view = params.view === "list" ? "list" : "grid";
+  const sort = normalizeSort(params.sort);
+  const perPage = [24, 48, 96].includes(Number(params.perPage)) ? Number(params.perPage) : 24;
   const page = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
 
   // Tous les pays africains sont sélectionnables à la recherche.
@@ -348,11 +341,19 @@ export default async function SearchPage({
     params.listingType === "SALE" || params.listingType === "RENT"
       ? params.listingType
       : undefined;
-  const minPriceNum = params.minPrice ? Number(params.minPrice) : undefined;
-  const maxPriceNum = params.maxPrice ? Number(params.maxPrice) : undefined;
-  const bedroomsNum = params.bedrooms ? Number(params.bedrooms) : undefined;
-  // Ville : on utilise le nom de la ville sélectionnée (filtre ilike sur address).
-  const cityNameFilter = selectedCity?.name ?? params.q ?? undefined;
+  const minPriceNum = toNumber(params.minPrice);
+  const maxPriceNum = toNumber(params.maxPrice);
+  const minSurfaceNum = toNumber(params.minSurface);
+  const maxSurfaceNum = toNumber(params.maxSurface);
+  // « 5+ » → 5 chambres et plus.
+  const bedroomsNum = toNumber(params.bedrooms?.replace("+", ""));
+  const selectedNeighborhoods = selectedCity
+    ? asList(params.neighborhood)
+        .map((slug) => selectedCity.neighborhoods.find((n) => n.slug === slug)?.name)
+        .filter((x): x is string => Boolean(x))
+    : [];
+  const selectedAmenityKeys = asList(params.amenities);
+  const amenityLabels = AMENITIES.filter((a) => selectedAmenityKeys.includes(a.key)).map((a) => a.label);
 
   // Stats géographiques live (counts par pays/ville + prix moyen)
   const geoStats = await getGeoStats();
@@ -386,26 +387,42 @@ export default async function SearchPage({
   const popularSearches =
     realPopular.length > 0 ? realPopular : POPULAR_FALLBACK_CITIES;
 
-  // Vraie source : Supabase. Tri serveur = created_at DESC (cf. helper).
-  const properties = await listPublicProperties({
-    limit: Math.min(perPage * page, 96),
+  // Tous les filtres affichés sont appliqués en base ; le total est le nombre
+  // réel d'annonces correspondantes (pas seulement celles de la page).
+  const result = await searchPublicProperties({
+    q: selectedCity ? undefined : params.q,
+    city: selectedCity?.name,
+    countryCode: selectedCountry?.code,
+    neighborhoods: selectedNeighborhoods,
     type: normalizedType,
-    minPrice:
-      minPriceNum !== undefined && Number.isFinite(minPriceNum)
-        ? minPriceNum
-        : undefined,
-    maxPrice:
-      maxPriceNum !== undefined && Number.isFinite(maxPriceNum)
-        ? maxPriceNum
-        : undefined,
-    minBedrooms:
-      bedroomsNum !== undefined && Number.isFinite(bedroomsNum)
-        ? bedroomsNum
-        : undefined,
-    city: cityNameFilter,
     listingType: listingTypeFilter,
+    minPrice: minPriceNum,
+    maxPrice: maxPriceNum,
+    minBedrooms: bedroomsNum,
+    minSurface: minSurfaceNum,
+    maxSurface: maxSurfaceNum,
+    amenities: amenityLabels,
+    withPanorama: params.vr360 === "1",
+    withVideo: params.video === "1",
+    publishedWithinDays: params.recent === "1" ? 30 : undefined,
+    boostedOnly: params.premium === "1",
+    sort,
+    page,
+    perPage,
   });
-  const totalResults = properties.length;
+  const properties: PublicProperty[] = result.items;
+  const totalResults = result.total;
+  const pageCount = result.pageCount;
+  const hasFilters = Boolean(
+    params.q || selectedCity || selectedCountry || normalizedType || listingTypeFilter ||
+      minPriceNum !== undefined || maxPriceNum !== undefined || bedroomsNum !== undefined ||
+      minSurfaceNum !== undefined || maxSurfaceNum !== undefined || amenityLabels.length ||
+      params.vr360 || params.video || params.recent || params.premium,
+  );
+  // Fenêtre de pagination : première, dernière et deux pages autour de la courante.
+  const pageWindow = Array.from(new Set([1, page - 2, page - 1, page, page + 1, page + 2, pageCount]))
+    .filter((n) => n >= 1 && n <= pageCount)
+    .sort((a, b) => a - b);
 
   return (
     <div className="bg-gray-50">
@@ -808,8 +825,8 @@ export default async function SearchPage({
       <section className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr]">
           {/* ====================== FILTRES SIDEBAR ====================== */}
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-3xl border border-gray-200 bg-white shadow-sm">
+          <aside id="filtres" className="hidden scroll-mt-24 target:block lg:block">
+            <div className="rounded-3xl border border-gray-200 bg-white shadow-sm lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
               <form method="GET" action="/search" className="flex flex-col">
                 {/* En-tête filtres */}
                 <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-4">
@@ -895,12 +912,6 @@ export default async function SearchPage({
                                     {n.name}
                                   </span>
                                 </span>
-                                <span
-                                  className={`text-xs font-bold ${PRICE_TIER_COLOR[n.priceTier]}`}
-                                  title={`Prix tier ${n.priceTier}/5`}
-                                >
-                                  {PRICE_TIER_LABEL[n.priceTier]}
-                                </span>
                               </label>
                             ))}
                           </div>
@@ -978,15 +989,6 @@ export default async function SearchPage({
                   {/* Prix */}
                   <FilterSection title="Prix mensuel (FCFA)" icon={Wallet}>
                     <div className="space-y-3">
-                      <input
-                        type="range"
-                        min="50000"
-                        max="5000000"
-                        step="50000"
-                        defaultValue={params.maxPrice ?? "1000000"}
-                        className="w-full accent-kaza-blue"
-                        name="maxPrice"
-                      />
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
@@ -998,7 +1000,7 @@ export default async function SearchPage({
                         <span className="text-muted-foreground">—</span>
                         <input
                           type="number"
-                          name="maxPriceInput"
+                          name="maxPrice"
                           placeholder="Max"
                           defaultValue={params.maxPrice ?? ""}
                           className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs focus:border-kaza-blue focus:outline-none"
@@ -1010,14 +1012,6 @@ export default async function SearchPage({
                   {/* Surface */}
                   <FilterSection title="Surface (m²)" icon={Maximize}>
                     <div className="space-y-3">
-                      <input
-                        type="range"
-                        min="10"
-                        max="1000"
-                        step="10"
-                        defaultValue={params.maxSurface ?? "200"}
-                        className="w-full accent-kaza-blue"
-                      />
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
@@ -1035,28 +1029,6 @@ export default async function SearchPage({
                           className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs focus:border-kaza-blue focus:outline-none"
                         />
                       </div>
-                    </div>
-                  </FilterSection>
-
-                  {/* Pièces */}
-                  <FilterSection title="Pièces" icon={LayoutGrid}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["1", "2", "3", "4", "5+"].map((n) => {
-                        const active = params.rooms === n;
-                        return (
-                          <Link
-                            key={n}
-                            href={buildSearchUrl(params, { rooms: active ? undefined : n })}
-                            className={`min-w-10 rounded-full border px-3 py-1.5 text-center text-xs font-semibold transition-colors ${
-                              active
-                                ? "border-kaza-blue bg-kaza-blue text-white"
-                                : "border-gray-200 bg-white text-foreground hover:border-kaza-blue hover:bg-kaza-blue/5"
-                            }`}
-                          >
-                            {n}
-                          </Link>
-                        );
-                      })}
                     </div>
                   </FilterSection>
 
@@ -1094,29 +1066,10 @@ export default async function SearchPage({
                             type="checkbox"
                             name="amenities"
                             value={a.key}
+                            defaultChecked={selectedAmenityKeys.includes(a.key)}
                             className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                           />
                           <span>{a.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  {/* Cibles */}
-                  <FilterSection title="Pour qui ?" icon={HomeIcon}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {TARGETS.map((t) => (
-                        <label
-                          key={t.key}
-                          className="cursor-pointer rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-kaza-blue hover:bg-kaza-blue/5 [&:has(input:checked)]:border-kaza-blue [&:has(input:checked)]:bg-kaza-blue [&:has(input:checked)]:text-white"
-                        >
-                          <input
-                            type="checkbox"
-                            name="targets"
-                            value={t.key}
-                            className="sr-only"
-                          />
-                          {t.label}
                         </label>
                       ))}
                     </div>
@@ -1126,10 +1079,10 @@ export default async function SearchPage({
                   <FilterSection title="Caractéristiques" icon={Crown}>
                     <div className="space-y-2">
                       {[
-                        { key: "premium", label: "Premium uniquement", icon: Crown },
-                        { key: "vr360", label: "Vue 360°", icon: Camera },
-                        { key: "video", label: "Vidéo disponible", icon: Video },
-                        { key: "recent", label: "Récent (< 30j)", icon: TrendingUp },
+                        { key: "premium" as const, label: "Annonces mises en avant", icon: Crown },
+                        { key: "vr360" as const, label: "Visite 360°", icon: Camera },
+                        { key: "video" as const, label: "Vidéo disponible", icon: Video },
+                        { key: "recent" as const, label: "Publiée depuis moins de 30 jours", icon: TrendingUp },
                       ].map((c) => {
                         const Icon = c.icon;
                         return (
@@ -1145,6 +1098,7 @@ export default async function SearchPage({
                               type="checkbox"
                               name={c.key}
                               value="1"
+                              defaultChecked={params[c.key] === "1"}
                               className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                             />
                           </label>
@@ -1172,17 +1126,20 @@ export default async function SearchPage({
             {/* Toolbar */}
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
               <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2 lg:hidden"
-                >
-                  <Filter className="size-4" />
-                  Filtres
+                <Button asChild variant="outline" size="sm" className="gap-2 lg:hidden">
+                  <a href="#filtres">
+                    <Filter className="size-4" />
+                    Filtres
+                  </a>
                 </Button>
                 <div>
                   <p className="text-sm font-semibold text-foreground">
-                    {totalResults.toLocaleString("fr-FR")} biens
+                    {totalResults.toLocaleString("fr-FR")} bien{totalResults > 1 ? "s" : ""}
+                    {pageCount > 1 && (
+                      <span className="font-normal text-muted-foreground">
+                        {" "}· page {page} sur {pageCount}
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {selectedCity?.name ??
@@ -1195,17 +1152,7 @@ export default async function SearchPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  defaultValue={sort}
-                  name="sort"
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-foreground hover:border-kaza-blue focus:border-kaza-blue focus:outline-none"
-                >
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      Tri : {o.label}
-                    </option>
-                  ))}
-                </select>
+                <SortSelect value={sort} options={SORT_OPTIONS} />
 
                 {/* View switcher */}
                 <div className="hidden items-center gap-1 rounded-lg border border-gray-200 bg-white p-1 sm:flex">
@@ -1238,7 +1185,6 @@ export default async function SearchPage({
                     maxPrice: params.maxPrice,
                     bedrooms: params.bedrooms,
                     q: params.q,
-                    targets: params.targets,
                   }}
                 />
               </div>
@@ -1246,7 +1192,7 @@ export default async function SearchPage({
 
             {/* Vue conditionnelle */}
             {properties.length === 0 ? (
-              <SearchEmptyState />
+              <SearchEmptyState filtered={hasFilters} beyondLastPage={totalResults > 0} />
             ) : (
               <>
                 {view === "grid" && (
@@ -1265,110 +1211,6 @@ export default async function SearchPage({
                   </div>
                 )}
               </>
-            )}
-
-            {view === "map" && (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
-                {/* Fausse carte */}
-                <div className="relative h-[600px] overflow-hidden rounded-2xl border border-gray-200 bg-[#E8F4F8]">
-                  {/* Grille subtile */}
-                  <div
-                    className="absolute inset-0 opacity-30"
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(rgba(25,118,210,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(25,118,210,0.08) 1px, transparent 1px)",
-                      backgroundSize: "40px 40px",
-                    }}
-                  />
-                  {/* Trait "route" */}
-                  <svg
-                    className="absolute inset-0 size-full"
-                    viewBox="0 0 600 600"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M 0 300 Q 150 200 300 280 T 600 250"
-                      fill="none"
-                      stroke="#1976D2"
-                      strokeOpacity="0.15"
-                      strokeWidth="3"
-                    />
-                    <path
-                      d="M 100 0 Q 200 200 250 400 T 400 600"
-                      fill="none"
-                      stroke="#1976D2"
-                      strokeOpacity="0.12"
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {/* Marqueurs prix */}
-                  {properties.slice(0, 12).map((p, i) => {
-                    const positions = [
-                      { x: 18, y: 30 },
-                      { x: 35, y: 22 },
-                      { x: 52, y: 45 },
-                      { x: 70, y: 30 },
-                      { x: 25, y: 60 },
-                      { x: 42, y: 70 },
-                      { x: 60, y: 65 },
-                      { x: 78, y: 55 },
-                      { x: 15, y: 80 },
-                      { x: 38, y: 88 },
-                      { x: 65, y: 82 },
-                      { x: 85, y: 75 },
-                    ];
-                    const pos = positions[i];
-                    const isPremium = p.viewsCount > 1000;
-                    return (
-                      <div
-                        key={p.id}
-                        className="absolute -translate-x-1/2 -translate-y-1/2"
-                        style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                      >
-                        <div
-                          className={`flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 text-xs font-bold text-white shadow-lg hover:scale-110 cursor-pointer transition-transform ${
-                            isPremium ? "bg-amber-500" : "bg-kaza-navy"
-                          }`}
-                        >
-                          {isPremium && <Crown className="size-3" />}
-                          {Math.round(p.price / 1000)}k
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Compass */}
-                  <div className="absolute right-4 top-4 flex size-12 items-center justify-center rounded-full border-2 border-white bg-white/80 shadow-lg backdrop-blur">
-                    <Compass className="size-6 text-kaza-navy" />
-                  </div>
-                  {/* Légende */}
-                  <div className="absolute bottom-4 left-4 rounded-xl border border-white/50 bg-white/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
-                    <p className="font-semibold text-foreground">
-                      {properties.length} biens affichés
-                    </p>
-                    <p className="text-muted-foreground">
-                      Cliquez sur un marqueur
-                    </p>
-                  </div>
-                </div>
-
-                {/* Sidebar bien hovered */}
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      Survolez un marqueur
-                    </p>
-                    <p className="mt-1 text-sm text-foreground">
-                      Le bien correspondant s&apos;affichera ici avec photos,
-                      caractéristiques et bouton de contact direct.
-                    </p>
-                  </div>
-                  {properties.slice(0, 3).map((p) => (
-                    <PropertyMapMiniCard key={p.id} property={p} />
-                  ))}
-                </div>
-              </div>
             )}
 
             {/* Pagination */}
@@ -1399,33 +1241,55 @@ export default async function SearchPage({
                 <span className="text-xs text-muted-foreground">par page</span>
               </div>
 
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="sm" disabled={page <= 1}>
-                  ←
-                </Button>
-                {[1, 2, 3].map((p) => (
-                  <Button
-                    key={p}
-                    variant={p === page ? "default" : "outline"}
-                    size="sm"
-                    className={p === page ? "bg-kaza-navy" : ""}
-                    asChild
-                  >
-                    <Link href={buildSearchUrl(params, { page: String(p) })}>
-                      {p}
-                    </Link>
-                  </Button>
-                ))}
-                <span className="px-1 text-sm text-muted-foreground">…</span>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={buildSearchUrl(params, { page: "12" })}>12</Link>
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={buildSearchUrl(params, { page: String(page + 1) })}>
-                    →
-                  </Link>
-                </Button>
-              </div>
+              {pageCount > 1 && (
+                <div className="flex items-center gap-1">
+                  {page > 1 ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={buildSearchUrl(params, { page: String(page - 1) })} aria-label="Page précédente" rel="prev">
+                        ←
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" disabled aria-label="Page précédente">
+                      ←
+                    </Button>
+                  )}
+                  {pageWindow.map((p, i) => (
+                    <span key={p} className="flex items-center gap-1">
+                      {i > 0 && p - pageWindow[i - 1] > 1 && (
+                        <span className="px-1 text-sm text-muted-foreground" aria-hidden>
+                          …
+                        </span>
+                      )}
+                      <Button
+                        variant={p === page ? "default" : "outline"}
+                        size="sm"
+                        className={p === page ? "bg-kaza-navy" : ""}
+                        asChild
+                      >
+                        <Link
+                          href={buildSearchUrl(params, { page: String(p) })}
+                          aria-current={p === page ? "page" : undefined}
+                          aria-label={`Page ${p}`}
+                        >
+                          {p}
+                        </Link>
+                      </Button>
+                    </span>
+                  ))}
+                  {page < pageCount ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={buildSearchUrl(params, { page: String(page + 1) })} aria-label="Page suivante" rel="next">
+                        →
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" disabled aria-label="Page suivante">
+                      →
+                    </Button>
+                  )}
+                </div>
+              )}
             </nav>
           </div>
         </div>
@@ -1461,7 +1325,6 @@ export default async function SearchPage({
                 maxPrice: params.maxPrice,
                 bedrooms: params.bedrooms,
                 q: params.q,
-                targets: params.targets,
               }}
             />
           </div>
@@ -1771,7 +1634,38 @@ export default async function SearchPage({
 // SOUS-COMPOSANTS (Server)
 // -----------------------------------------------------------------------------
 
-function SearchEmptyState() {
+function SearchEmptyState({ filtered, beyondLastPage }: { filtered: boolean; beyondLastPage: boolean }) {
+  if (beyondLastPage) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
+        <h3 className="font-heading text-xl font-bold text-kaza-navy">Cette page n&apos;existe pas</h3>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Il n&apos;y a pas autant de pages de résultats pour cette recherche.
+        </p>
+      </div>
+    );
+  }
+  if (!filtered) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
+        <div className="mx-auto mb-5 inline-flex size-16 items-center justify-center rounded-2xl bg-kaza-blue/10">
+          <Search className="size-8 text-kaza-blue" />
+        </div>
+        <h3 className="font-heading text-xl font-bold text-kaza-navy">
+          Les premières annonces arrivent
+        </h3>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Kaabo est en phase de lancement au Bénin : aucune annonce n&apos;est encore publiée.
+          Vous êtes propriétaire ou agence ? Publiez la vôtre gratuitement.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button asChild size="lg" className="bg-kaza-blue hover:bg-kaza-blue/90">
+            <Link href="/signup">Publier une annonce</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
       <div className="mx-auto mb-5 inline-flex size-16 items-center justify-center rounded-2xl bg-kaza-blue/10">
@@ -2000,34 +1894,4 @@ function PropertyListRow({ property }: { property: PublicProperty }) {
   );
 }
 
-function PropertyMapMiniCard({ property }: { property: PublicProperty }) {
-  const { city, neighborhood } = splitAddress(property.address);
-  const photo = property.primaryPhotoUrl || "/images/property-placeholder.jpg";
-  return (
-    <Link
-      href={`/properties/${property.id}`}
-      className="flex gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:border-kaza-blue/40 hover:shadow-md"
-    >
-      <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={photo}
-          alt={property.title}
-          className="size-full object-cover"
-          loading="lazy"
-        />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="truncate text-xs font-medium text-muted-foreground">
-          {neighborhood ? `${neighborhood}, ` : ""}
-          {city || property.address}
-        </p>
-        <p className="line-clamp-1 text-sm font-semibold">{property.title}</p>
-        <p className="mt-1 text-sm font-bold text-kaza-navy">
-          {formatFcfa(property.price)}
-        </p>
-      </div>
-    </Link>
-  );
-}
 

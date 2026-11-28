@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@/lib/db/types";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
+import { notifyUser } from "@/lib/notifications/events";
 
 export interface ActionResult {
   success: boolean;
@@ -189,17 +190,20 @@ export async function requestColocationVisit(
   if (error) return { success: false, error: error.message };
 
   // Notifie le créateur (best-effort, in-app).
-  try {
-    await supabase.from("notifications").insert({
-      user_id: ownerId,
-      type: "visit_request",
-      title: "Demande de visite — colocation",
-      body: `${user.firstName} souhaite visiter « ${(listing as { title: string }).title} ».`,
-      link: `/student-living/${d.listingId}`,
-    });
-  } catch {
-    // non bloquant
-  }
+  await notifyUser({
+    userId: ownerId,
+    actorId: user.id,
+    type: "visit_request",
+    title: "Demande de visite — colocation",
+    body: `${user.firstName} souhaite visiter « ${(listing as { title: string }).title} ».`,
+    link: `/student-living/${d.listingId}`,
+    eventRef: `roommate-visit:${d.listingId}:${user.id}`,
+    email: {
+      subject: `Demande de visite : ${(listing as { title: string }).title}`,
+      paragraphs: [`${user.firstName} souhaite visiter votre colocation.`],
+      buttonLabel: "Voir la demande",
+    },
+  });
 
   revalidatePath(`/student-living/${d.listingId}`);
   return { success: true };

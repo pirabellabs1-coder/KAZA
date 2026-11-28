@@ -23,7 +23,7 @@ import type { SupabaseClient } from "@/lib/db/types";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { writeAuditLog } from "@/lib/audit/write-log";
-import { createNotification } from "@/actions/notifications";
+import { notifyUser } from "@/lib/notifications/events";
 import { awardPoints } from "@/lib/points/award";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
@@ -339,12 +339,14 @@ export async function approveIdentity(
         1000,
         { referred_id: input.userId },
       );
-      await createNotification(adminDb, {
+      await notifyUser({
         userId: ref.referrer_id,
         type: "system",
-        title: "Parrainage validé 🎉",
+        title: "Parrainage validé",
         body: `${input.userName} a validé son identité. Vous gagnez 1000 points Kaabo !`,
         link: "/referral",
+        eventRef: `referral:${input.userId}`,
+        email: false,
       });
     }
   } catch (err) {
@@ -947,12 +949,14 @@ export async function notifyContractRenewal(
 
   const targets = [tenantId, ownerId].filter(Boolean) as string[];
   for (const userId of targets) {
-    await createNotification(adminDb, {
+    await notifyUser({
       userId,
-      type: "contract_ready",
+      type: "system",
       title,
       body,
       link: "/contracts",
+      eventRef: `admin-contract:${userId}`,
+      email: false,
     });
   }
 
