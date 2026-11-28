@@ -73,7 +73,7 @@ async function assertOwnership(propertyId: string) {
 
   const { data: property, error } = await supabase
     .from("properties")
-    .select("id, owner_id, status")
+    .select("id, owner_id, status, approved_at")
     .eq("id", propertyId)
     .maybeSingle();
 
@@ -95,6 +95,21 @@ async function assertOwnership(propertyId: string) {
   }
 
   return { ok: true as const, supabase, user, property };
+}
+
+/**
+ * Statut réellement appliqué quand un propriétaire demande une mise en ligne.
+ * Seule une annonce déjà validée (modération, ou auto-approbation à la
+ * création) peut repasser en ligne directement. Les autres — brouillon, en
+ * attente, refusée — partent en modération : le propriétaire ne peut pas
+ * contourner le contrôle en changeant lui-même le statut.
+ */
+function ownerStatusTarget<T extends string>(
+  requested: T,
+  property: { approved_at?: string | null },
+): T | "PENDING_REVIEW" {
+  if (requested === "AVAILABLE" && !property.approved_at) return "PENDING_REVIEW";
+  return requested;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +224,8 @@ export async function createProperty(
     // Par défaut, l'adresse et la position exactes restent privées.
     exact_location_public: parsed.data.exactLocationPublic ?? false,
     status: initialStatus,
+    // Publication directe = annonce validée d'office (propriétaire vérifié).
+    approved_at: initialStatus === "AVAILABLE" ? new Date().toISOString() : null,
   };
 
   const { data, error } = await supabase
@@ -362,7 +379,7 @@ export async function publishProperty(id: string): Promise<ActionResult<Property
   const { supabase } = check;
   const { data, error } = await supabase
     .from("properties")
-    .update({ status: "AVAILABLE" })
+    .update({ status: ownerStatusTarget("AVAILABLE", check.property) })
     .eq("id", id)
     .select()
     .single();
@@ -377,6 +394,28 @@ export async function publishProperty(id: string): Promise<ActionResult<Property
   revalidatePath("/owner/properties");
   revalidatePath("/properties");
   return { success: true, data: data as unknown as Property };
+}
+
+/**
+ * Le propriétaire confirme que son logement est toujours disponible. Remet le
+ * compteur de fraîcheur à zéro (voir src/lib/listings/freshness.ts).
+ */
+export async function confirmListingAvailability(id: string): Promise<ActionResult> {
+  const check = await assertOwnership(id);
+  if (!check.ok) return check.result;
+  if (check.property.status !== "AVAILABLE") {
+    return { success: false, error: "Seule une annonce en ligne peut être confirmée." };
+  }
+  const { error } = await check.supabase
+    .from("properties")
+    .update({ availability_confirmed_at: new Date().toISOString(), availability_reminded_at: null })
+    .eq("id", id)
+    .eq("owner_id", check.user.id);
+  if (error) return { success: false, error: "Impossible d'enregistrer la confirmation." };
+
+  revalidatePath("/owner/properties");
+  revalidatePath(`/properties/${id}`);
+  return { success: true };
 }
 
 /** Retire une annonce de la recherche publique (statut -> UNAVAILABLE). */
@@ -489,7 +528,7 @@ export async function updatePropertyFull(
     update.square_meters = input.squareMeters;
   if (input.address !== undefined) update.address = input.address.trim();
   if (input.amenities !== undefined) update.amenities = input.amenities;
-  if (input.status !== undefined) update.status = input.status;
+  if (input.status !== undefined) update.status = ownerStatusTarget(input.status, check.property);
 
   if (Object.keys(update).length === 0) {
     return { success: false, error: "Aucune modification à enregistrer." };
@@ -540,7 +579,13 @@ export async function setPropertyStatus(
   const { supabase } = check;
   const { data, error } = await supabase
     .from("properties")
-    .update({ status })
+    .update({
+      status: ownerStatusTarget(status, check.property),
+      // Remise en ligne par le propriétaire = disponibilité confirmée à cet instant.
+      ...(status === "AVAILABLE"
+        ? { availability_confirmed_at: new Date().toISOString(), availability_reminded_at: null }
+        : {}),
+    })
     .eq("id", propertyId)
     .eq("owner_id", check.user.id)
     .select()

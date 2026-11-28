@@ -171,7 +171,7 @@ export async function approveProperty(
   const adminDb = createAdminClient() as unknown as SupabaseClient;
   const { error: statusErr } = await adminDb
     .from("properties")
-    .update({ status: "AVAILABLE" })
+    .update({ status: "AVAILABLE", approved_at: new Date().toISOString() })
     .eq("id", input.propertyId);
   if (statusErr) {
     return { success: false, error: "Impossible de publier l'annonce." };

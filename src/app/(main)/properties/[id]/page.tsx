@@ -174,6 +174,16 @@ export default async function PropertyDetailPage({
                 <div className="mt-2 flex items-center gap-2 text-muted-foreground">
                   <MapPin className="size-4" />
                   <span>{property.address}</span>
+                  {property.availabilityConfirmedAt && property.status === "AVAILABLE" && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                      Disponibilité confirmée le{" "}
+                      {new Date(property.availabilityConfirmedAt).toLocaleDateString("fr-FR", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
               <PropertyActions
@@ -279,6 +289,13 @@ export default async function PropertyDetailPage({
                 Localisation / Emplacement
               </h2>
               <PropertyLocationMap address={property.address} />
+              {!property.exactAddress && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Pour protéger les occupants, seul le quartier est affiché.
+                  L&apos;adresse exacte est communiquée par le propriétaire lors
+                  de l&apos;organisation de la visite.
+                </p>
+              )}
             </div>
           </div>
 

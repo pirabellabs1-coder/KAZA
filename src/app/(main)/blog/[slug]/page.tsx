@@ -20,16 +20,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/shared/fade-in";
 import { RevealOnScroll } from "@/components/shared/reveal-on-scroll";
-import { BLOG_ARTICLES, getRelatedArticles } from "@/lib/blog-data";
+import { getRelatedArticles } from "@/lib/blog-data";
 import { getBlogArticle } from "@/lib/blog/articles";
 
 // =============================================================================
 // SEO & static params
 // =============================================================================
 
-export function generateStaticParams() {
-  return BLOG_ARTICLES.map((a) => ({ slug: a.slug }));
-}
+// Rendu à la demande : les articles viennent de la base (table `articles`).
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

@@ -37,6 +37,10 @@ export interface PublicProperty {
   panoramaScenes?: Array<{ url: string; label?: string }>;
   /** Annonce mise en avant par un boost actif (sponsorisée). */
   isBoosted: boolean;
+  /** Dernière confirmation de disponibilité par le propriétaire (ISO). */
+  availabilityConfirmedAt?: string | null;
+  /** true si l'adresse affichée est l'adresse complète (accord du propriétaire). */
+  exactAddress?: boolean;
   owner: {
     id: string;
     firstName: string;
@@ -174,7 +178,7 @@ export async function getPropertyById(
       `
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
-      city, neighborhood, exact_location_public, owner_id,
+      city, neighborhood, exact_location_public, owner_id, availability_confirmed_at,
       views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
@@ -211,6 +215,8 @@ export async function getPropertyById(
     type: data.property_type as string,
     status: data.status as string,
     address: displayAddress(data, isOwnerView),
+    availabilityConfirmedAt: (data.availability_confirmed_at as string | null) ?? null,
+    exactAddress: isOwnerView || data.exact_location_public === true,
     amenities: (data.amenities as string[]) ?? [],
     viewsCount: (data.views_count as number) ?? 0,
     createdAt: data.created_at as string,

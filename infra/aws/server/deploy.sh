@@ -67,6 +67,9 @@ else
   docker compose pull app
 fi
 docker compose up -d --remove-orphans
+# Caddy ne relit pas son fichier tout seul : on recharge la configuration
+# (en-têtes de sécurité, redirections) sans couper les connexions.
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
 docker image prune -af --filter "until=168h" >/dev/null || true
 
 # 4. Tâches planifiées : appel local direct au conteneur (hors Caddy, qui
@@ -77,6 +80,7 @@ SHELL=/bin/bash
 0 2 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/end-leases',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'end-leases',r.status))" >> /var/log/kaza-cron.log 2>&1
 30 2 * * * root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/release-escrow',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'release-escrow',r.status))" >> /var/log/kaza-cron.log 2>&1
 0 6 1 * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/roommate-rent',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'roommate-rent',r.status))" >> /var/log/kaza-cron.log 2>&1
+0 7 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/listing-freshness',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-freshness',r.status))" >> /var/log/kaza-cron.log 2>&1
 # Sauvegarde de la base : instantané chaque nuit à 1 h UTC, 7 jours conservés.
 0 1 * * *  root bash /opt/kaza/backup-snapshot.sh >> /var/log/kaza-backup.log 2>&1
 CRON
