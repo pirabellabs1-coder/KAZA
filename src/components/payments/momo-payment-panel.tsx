@@ -102,39 +102,45 @@ export function MomoPaymentPanel({
 
   useEffect(() => () => clearTimer(), [clearTimer]);
 
-  // Boucle de polling.
-  const poll = useCallback(async () => {
-    const paymentId = paymentIdRef.current;
-    if (!paymentId) return;
+  // Boucle de polling : `poll` est une fonction locale qui se re-planifie
+  // elle-même (pas d'auto-référence à une valeur useCallback non encore
+  // déclarée).
+  const startPolling = useCallback(() => {
+    async function poll() {
+      const paymentId = paymentIdRef.current;
+      if (!paymentId) return;
 
-    attemptsRef.current += 1;
-    try {
-      const res = await checkPaymentStatus(paymentId, provider);
-      if (res.status === "succeeded") {
-        clearTimer();
-        onSuccess();
-        return;
+      attemptsRef.current += 1;
+      try {
+        const res = await checkPaymentStatus(paymentId, provider);
+        if (res.status === "succeeded") {
+          clearTimer();
+          onSuccess();
+          return;
+        }
+        if (res.status === "failed") {
+          clearTimer();
+          setError(
+            "Le paiement a échoué ou a été refusé. Vérifiez votre solde puis réessayez.",
+          );
+          setPhase("failed");
+          return;
+        }
+      } catch {
+        // On tolere les erreurs transitoires de polling.
       }
-      if (res.status === "failed") {
+
+      if (attemptsRef.current >= POLL_MAX_ATTEMPTS) {
         clearTimer();
         setError(
-          "Le paiement a échoué ou a été refusé. Vérifiez votre solde puis réessayez.",
+          "Délai dépassé sans confirmation. Si vous avez validé le paiement, il sera pris en compte sous peu — sinon réessayez.",
         );
         setPhase("failed");
         return;
       }
-    } catch {
-      // On tolere les erreurs transitoires de polling.
+      timerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
     }
 
-    if (attemptsRef.current >= POLL_MAX_ATTEMPTS) {
-      clearTimer();
-      setError(
-        "Délai dépassé sans confirmation. Si vous avez validé le paiement, il sera pris en compte sous peu — sinon réessayez.",
-      );
-      setPhase("failed");
-      return;
-    }
     timerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
   }, [provider, onSuccess, clearTimer]);
 
@@ -166,7 +172,7 @@ export function MomoPaymentPanel({
       attemptsRef.current = 0;
       setPhase("awaiting");
       setSubmitting(false);
-      timerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
+      startPolling();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Une erreur est survenue.",

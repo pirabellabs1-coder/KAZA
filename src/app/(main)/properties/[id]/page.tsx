@@ -127,6 +127,16 @@ export default async function PropertyDetailPage({
     "Eau chaude": "🚿",
   };
 
+  // Vidéo du logement (la plus récente) — lecture publique.
+  const { data: videoRow } = await (await createClient())
+    .from("property_videos")
+    .select("video_url")
+    .eq("property_id", property.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const video = videoRow as { video_url: string } | null;
+
   // Statut de vérification dérivé du booléen (le badge attend une string enum).
   const ownerVerificationStatus = owner?.isVerified ? "APPROVED" : "PENDING";
 
@@ -138,7 +148,7 @@ export default async function PropertyDetailPage({
       <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8">
         <VirtualTour
           images={property.photos}
-          videoUrl={undefined}
+          videoUrl={video?.video_url}
           embedUrl={undefined}
           panoramaScenes={
             property.panoramaScenes && property.panoramaScenes.length > 0

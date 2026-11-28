@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -59,6 +64,42 @@ interface DashboardShellProps {
 
 const SIDEBAR_COLLAPSED_KEY = "kaza:sidebar-collapsed";
 
+// Sidebar collapsed flag, persisted in localStorage and exposed through
+// useSyncExternalStore (server snapshot = expanded). The in-memory value is a
+// fallback when localStorage is unavailable (private mode, quota, etc.).
+let memoryCollapsed = false;
+const collapsedListeners = new Set<() => void>();
+
+function subscribeCollapsed(listener: () => void) {
+  collapsedListeners.add(listener);
+  return () => {
+    collapsedListeners.delete(listener);
+  };
+}
+
+function getCollapsedSnapshot(): boolean {
+  try {
+    const stored = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    return stored === null ? memoryCollapsed : stored === "1";
+  } catch {
+    return memoryCollapsed;
+  }
+}
+
+function getCollapsedServerSnapshot(): boolean {
+  return false;
+}
+
+function setStoredCollapsed(next: boolean) {
+  memoryCollapsed = next;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+  } catch {
+    // ignore
+  }
+  collapsedListeners.forEach((listener) => listener());
+}
+
 export function DashboardShell({
   user,
   initialUnreadCount = 0,
@@ -68,15 +109,23 @@ export function DashboardShell({
   const [searchQuery, setSearchQuery] = useState("");
   const [isPending, startTransition] = useTransition();
   // Sidebar collapse state — persisté en localStorage. Vrai = sidebar masquée.
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    getCollapsedSnapshot,
+    getCollapsedServerSnapshot,
+  );
   // Compteur de notifications non lues — initialisé côté serveur puis tenu à
   // jour par polling (toutes les 30 s).
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
 
-  // Resynchronise si le serveur renvoie un nouveau compte (revalidation/nav).
-  useEffect(() => {
+  // Resynchronise si le serveur renvoie un nouveau compte (revalidation/nav) :
+  // ajustement pendant le rendu en mémorisant la prop précédente.
+  const [prevInitialUnreadCount, setPrevInitialUnreadCount] =
+    useState(initialUnreadCount);
+  if (prevInitialUnreadCount !== initialUnreadCount) {
+    setPrevInitialUnreadCount(initialUnreadCount);
     setUnreadCount(initialUnreadCount);
-  }, [initialUnreadCount]);
+  }
 
   // Polling : on recompte les non-lues toutes les 30 s (et au retour sur
   // l'onglet). Remplace l'ancien canal Supabase Realtime.
@@ -108,25 +157,8 @@ export function DashboardShell({
     };
   }, [user.id]);
 
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-      if (stored === "1") setCollapsed(true);
-    } catch {
-      // ignore
-    }
-  }, []);
-
   const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setStoredCollapsed(!collapsed);
   };
 
   const handleLogout = () => {

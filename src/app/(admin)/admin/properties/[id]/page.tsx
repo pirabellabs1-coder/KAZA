@@ -13,10 +13,14 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import { getLatestVerification } from "@/actions/listing-verification";
+import { createAdminClient } from "@/lib/db/admin";
 import { getPropertyById } from "@/lib/queries/properties";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/utils";
+
+import { VerificationPanel } from "./verification-panel";
 
 // =============================================================================
 // Kaabo — Détail d'une annonce (espace admin / centre de contrôle)
@@ -60,6 +64,16 @@ export default async function AdminPropertyDetailPage({
   const { id } = await params;
   const property = await getPropertyById(id);
   if (!property) notFound();
+
+  const [report, videosRes] = await Promise.all([
+    getLatestVerification(id),
+    createAdminClient()
+      .from("property_videos")
+      .select("id, video_url, duration_s")
+      .eq("property_id", id)
+      .order("created_at", { ascending: false }),
+  ]);
+  const videos = (videosRes.data ?? []) as { id: string; video_url: string; duration_s: number | null }[];
 
   const status = STATUS_LABELS[property.status] ?? {
     label: property.status,
@@ -124,6 +138,26 @@ export default async function AdminPropertyDetailPage({
           />
         ))}
       </div>
+
+      {/* Vidéo du logement */}
+      {videos.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="font-heading text-lg font-semibold text-kaza-navy">Vidéo du logement</h2>
+          {videos.map((v) => (
+            <video
+              key={v.id}
+              src={v.video_url}
+              controls
+              preload="metadata"
+              playsInline
+              className="aspect-video w-full rounded-xl border bg-black"
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Vérification anti-fraude */}
+      <VerificationPanel propertyId={property.id} report={report} />
 
       {/* Caractéristiques */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

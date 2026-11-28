@@ -16,6 +16,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * Un seul bucket S3 (S3_BUCKET), un préfixe par « bucket » logique :
  *   avatars/            public  (servi par CloudFront : S3_PUBLIC_BASE_URL)
  *   property-photos/    public
+ *   property-videos/    public  (vidéos d'annonce, envoyées en direct par le navigateur)
  *   identity-documents/ privé   (URL signées de courte durée uniquement)
  *   contracts/          privé
  *
@@ -26,8 +27,14 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  *     buckets privés limitée aux mêmes chemins.
  */
 
-const PUBLIC_BUCKETS = new Set(["avatars", "property-photos"]);
-const KNOWN_BUCKETS = new Set(["avatars", "property-photos", "identity-documents", "contracts"]);
+const PUBLIC_BUCKETS = new Set(["avatars", "property-photos", "property-videos"]);
+const KNOWN_BUCKETS = new Set([
+  "avatars",
+  "property-photos",
+  "property-videos",
+  "identity-documents",
+  "contracts",
+]);
 
 const globalForS3 = globalThis as unknown as { __kazaS3?: S3Client };
 
@@ -196,4 +203,47 @@ export type Storage = ReturnType<typeof createStorage>;
 
 export function isPublicBucket(bucket: string): boolean {
   return PUBLIC_BUCKETS.has(bucket);
+}
+
+/**
+ * Ticket de téléversement DIRECT navigateur → S3 (POST présigné) pour les
+ * fichiers trop lourds pour transiter par une server action (vidéos).
+ * La politique signée impose le chemin exact, le type MIME et la taille max.
+ */
+export async function createPresignedUpload(params: {
+  bucket: "property-videos";
+  path: string;
+  contentType: string;
+  maxBytes: number;
+  expiresInSeconds?: number;
+}): Promise<{ url: string; fields: Record<string, string>; key: string }> {
+  const { createPresignedPost } = await import("@aws-sdk/s3-presigned-post");
+  const key = `${params.bucket}/${cleanPath(params.path)}`;
+  const { url, fields } = await createPresignedPost(s3(), {
+    Bucket: bucketName(),
+    Key: key,
+    Conditions: [
+      ["content-length-range", 1, params.maxBytes],
+      ["eq", "$Content-Type", params.contentType],
+    ],
+    Fields: { "Content-Type": params.contentType },
+    Expires: params.expiresInSeconds ?? 900,
+  });
+  return { url, fields, key };
+}
+
+/** Métadonnées d'un objet (existence, taille, type) — client admin uniquement. */
+export async function headObject(
+  bucket: string,
+  path: string,
+): Promise<{ size: number; contentType: string | undefined } | null> {
+  const { HeadObjectCommand } = await import("@aws-sdk/client-s3");
+  try {
+    const res = await s3().send(
+      new HeadObjectCommand({ Bucket: bucketName(), Key: `${bucket}/${cleanPath(path)}` }),
+    );
+    return { size: Number(res.ContentLength ?? 0), contentType: res.ContentType };
+  } catch {
+    return null;
+  }
 }

@@ -187,13 +187,19 @@ POLICY="$(cat <<JSON
     "Effect": "Allow",
     "Principal": { "Service": "cloudfront.amazonaws.com" },
     "Action": "s3:GetObject",
-    "Resource": [ "arn:aws:s3:::${BUCKET}/avatars/*", "arn:aws:s3:::${BUCKET}/property-photos/*" ],
+    "Resource": [ "arn:aws:s3:::${BUCKET}/avatars/*", "arn:aws:s3:::${BUCKET}/property-photos/*", "arn:aws:s3:::${BUCKET}/property-videos/*" ],
     "Condition": { "StringEquals": { "AWS:SourceArn": "arn:aws:cloudfront::${ACCOUNT_ID}:distribution/${DIST_ID}" } }
   } ]
 }
 JSON
 )"
 aws s3api put-bucket-policy --bucket "$BUCKET" --policy "$POLICY"
+# Envoi direct navigateur → S3 (vidéos, POST présigné) : seulement depuis le site.
+SITE_ORIGINS="\"https://$(get_param SITE_HOST)\""
+[ -n "${EXTRA_ORIGINS:-}" ] && SITE_ORIGINS="${SITE_ORIGINS},${EXTRA_ORIGINS}"
+aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "{
+  \"CORSRules\": [ { \"AllowedOrigins\": [ ${SITE_ORIGINS} ], \"AllowedMethods\": [\"POST\"],
+                    \"AllowedHeaders\": [\"*\"], \"MaxAgeSeconds\": 3000 } ] }"
 put_param S3_BUCKET "$BUCKET"
 put_param S3_PUBLIC_BASE_URL "https://${CF_DOMAIN}"
 echo "bucket=$BUCKET cdn=https://${CF_DOMAIN}"
@@ -225,7 +231,10 @@ aws iam put-role-policy --role-name "$ROLE" --policy-name ${APP}-app --policy-do
   "Statement": [
     { "Effect": "Allow", "Action": ["s3:GetObject","s3:PutObject","s3:DeleteObject"],
       "Resource": [ "arn:aws:s3:::${BUCKET}/avatars/*", "arn:aws:s3:::${BUCKET}/property-photos/*",
+                    "arn:aws:s3:::${BUCKET}/property-videos/*",
                     "arn:aws:s3:::${BUCKET}/identity-documents/*", "arn:aws:s3:::${BUCKET}/contracts/*" ] },
+    { "Effect": "Allow", "Action": ["bedrock-mantle:*", "bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": "*" },
     { "Effect": "Allow", "Action": "s3:GetObject",
       "Resource": [ "arn:aws:s3:::${BUCKET}/deploy/*", "arn:aws:s3:::${BUCKET}/build/*" ] },
     { "Effect": "Allow", "Action": ["cognito-idp:AdminCreateUser","cognito-idp:AdminDeleteUser","cognito-idp:AdminSetUserPassword",

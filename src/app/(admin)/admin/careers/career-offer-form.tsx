@@ -60,7 +60,7 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-export interface CareerOfferInitial extends Partial<FormValues> {}
+export type CareerOfferInitial = Partial<FormValues>;
 
 function slugify(input: string): string {
   return input

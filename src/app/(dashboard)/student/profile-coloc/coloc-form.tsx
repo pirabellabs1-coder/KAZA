@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import {
   Camera,
   Heart,
@@ -154,6 +160,8 @@ function computeCompleteness(p: ColocProfile): number {
   return Math.round((done / checks.length) * 100);
 }
 
+const noopSubscribe = () => () => {};
+
 export function ColocForm({
   initialProfile,
 }: {
@@ -161,32 +169,30 @@ export function ColocForm({
 }) {
   const hasDbProfile =
     initialProfile != null && Object.keys(initialProfile).length > 0;
-  const [profile, setProfile] = useState<ColocProfile>({
-    ...INITIAL,
-    ...(initialProfile ?? {}),
-  });
-  const [loaded, setLoaded] = useState(false);
-  const [isSaving, startSaving] = useTransition();
-
-  useEffect(() => {
-    // Si le profil vient de la base (DB), il fait foi. Sinon on récupère le
-    // brouillon localStorage pour ne pas perdre une saisie en cours.
-    if (hasDbProfile) {
-      setLoaded(true);
-      return;
-    }
+  // Si le profil vient de la base (DB), il fait foi. Sinon on récupère le
+  // brouillon localStorage pour ne pas perdre une saisie en cours. Lecture
+  // faite dans l'initialiseur paresseux (client uniquement) ; le placeholder
+  // reste affiché jusqu'à l'hydratation, donc pas de mismatch SSR.
+  const [profile, setProfile] = useState<ColocProfile>(() => {
+    const base: ColocProfile = { ...INITIAL, ...(initialProfile ?? {}) };
+    if (hasDbProfile || typeof window === "undefined") return base;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<ColocProfile>;
-        setProfile((prev) => ({ ...prev, ...parsed }));
+        return { ...base, ...parsed };
       }
     } catch {
       // ignore corrupt JSON
-    } finally {
-      setLoaded(true);
     }
-  }, [hasDbProfile]);
+    return base;
+  });
+  const loaded = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+  const [isSaving, startSaving] = useTransition();
 
   const completeness = useMemo(() => computeCompleteness(profile), [profile]);
 

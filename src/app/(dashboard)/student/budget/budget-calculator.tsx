@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Calculator, Save, Share2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -44,20 +44,29 @@ function toNumber(v: string): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-export function BudgetCalculator() {
-  const [budget, setBudget] = useState<Budget>(INITIAL);
-  const [loaded, setLoaded] = useState(false);
+function readStoredBudget(): Budget {
+  if (typeof window === "undefined") return INITIAL;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...INITIAL, ...(JSON.parse(raw) as Partial<Budget>) };
+  } catch {
+    // ignore
+  }
+  return INITIAL;
+}
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) setBudget((p) => ({ ...p, ...(JSON.parse(raw) as Partial<Budget>) }));
-    } catch {
-      // ignore
-    } finally {
-      setLoaded(true);
-    }
-  }, []);
+const noopSubscribe = () => () => {};
+
+export function BudgetCalculator() {
+  // Lazy initializer reads localStorage on the client only. The placeholder is
+  // rendered until hydration completes (server snapshot = false), so the
+  // server and client markup always match.
+  const [budget, setBudget] = useState<Budget>(readStoredBudget);
+  const loaded = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
 
   const update = <K extends keyof Budget>(key: K, value: string) => {
     setBudget((prev) => ({ ...prev, [key]: value }));

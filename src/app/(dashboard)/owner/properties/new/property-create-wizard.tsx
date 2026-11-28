@@ -99,6 +99,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Panorama360Uploader } from "@/components/property/panorama-360-uploader";
 import { PhotoUploader } from "@/components/property/photo-uploader";
+import { VideoUploader } from "@/components/property/video-uploader";
 import { CountryFlag } from "@/components/shared/country-flag";
 import {
   PROPERTY_TYPES,
@@ -282,6 +283,7 @@ const DEFAULTS: PropertyFormData = {
   smokingAllowed: false,
   photos: [],
   videoUrl: "",
+  videoPath: "",
   panorama360Url: "",
   panorama360Scenes: [],
   floorPlanUrl: "",
@@ -530,6 +532,30 @@ export function PropertyCreateWizard({ userId }: { userId: string }) {
             toast.warning(
               "Annonce créée, mais l'enregistrement des photos a échoué. Vous pourrez les ajouter plus tard.",
             );
+          }
+        }
+
+        // Vidéo envoyée directement dans S3 → rattachement à l'annonce.
+        const videoPath = (values as { videoPath?: string }).videoPath;
+        if (result.data?.id && videoPath) {
+          try {
+            const { saveUploadedVideo } = await import("@/actions/property-videos");
+            const videoResult = await saveUploadedVideo(result.data.id, videoPath);
+            if (!videoResult.success) {
+              toast.warning(`Annonce créée mais la vidéo n'a pas pu être enregistrée : ${videoResult.error}`);
+            }
+          } catch (videoErr) {
+            console.error("[PropertyCreateWizard] saveUploadedVideo error:", videoErr);
+          }
+        }
+
+        // Analyse anti-fraude des médias (en arrière-plan, côté serveur).
+        if (result.data?.id) {
+          try {
+            const { requestListingVerification } = await import("@/actions/listing-verification");
+            void requestListingVerification(result.data.id);
+          } catch {
+            /* l'admin pourra la lancer manuellement */
           }
         }
 
@@ -1511,6 +1537,7 @@ function Step5Media({ userId }: { userId: string }) {
   const photos = (watch("photos") ?? []) as string[];
   const panoramaScenes = watch("panorama360Scenes") ?? [];
   const videoUrl = watch("videoUrl");
+  const videoPath = watch("videoPath");
   const floorPlanUrl = watch("floorPlanUrl");
 
   return (
@@ -1558,13 +1585,17 @@ function Step5Media({ userId }: { userId: string }) {
             </span>
           </h4>
         </div>
-        <Input
-          placeholder="https://youtube.com/watch?v=... ou https://vimeo.com/..."
-          {...register("videoUrl")}
+        <p className="mb-3 text-xs text-muted-foreground">
+          Filmez chaque pièce : la vidéo rassure les locataires et sert à la
+          vérification anti-fraude de l&apos;annonce.
+        </p>
+        <VideoUploader
+          value={videoUrl && videoPath ? { url: videoUrl, path: videoPath } : null}
+          onChange={(v) => {
+            setValue("videoUrl", v?.url ?? "", { shouldDirty: true });
+            setValue("videoPath", v?.path ?? "", { shouldDirty: true });
+          }}
         />
-        {videoUrl && (
-          <p className="mt-2 text-xs text-kaza-green">Vidéo enregistrée</p>
-        )}
         <FieldError message={formState.errors.videoUrl?.message} />
       </section>
 

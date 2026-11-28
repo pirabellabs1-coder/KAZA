@@ -33,29 +33,31 @@ export function MessageSearch({
   debounceMs = 300,
 }: MessageSearchProps) {
   const [value, setValue] = useState<string>(query ?? '');
-  const lastEmitted = useRef<string>(query ?? '');
+  const [lastEmitted, setLastEmitted] = useState<string>(query ?? '');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Sync avec parent quand `query` change de l'exterieur (reset, navigation).
-  useEffect(() => {
+  // Sync avec parent quand `query` change de l'exterieur (reset, navigation) :
+  // ajustement pendant le rendu en memorisant la prop precedente.
+  const [prevQuery, setPrevQuery] = useState(query);
+  if (query !== prevQuery) {
+    setPrevQuery(query);
     if (typeof query === 'string' && query !== value) {
       setValue(query);
-      lastEmitted.current = query;
+      setLastEmitted(query);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }
 
   useEffect(() => {
-    if (value === lastEmitted.current) return;
+    if (value === lastEmitted) return;
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
-      lastEmitted.current = value;
+      setLastEmitted(value);
       onSearch(value);
     }, debounceMs);
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [value, debounceMs, onSearch]);
+  }, [value, lastEmitted, debounceMs, onSearch]);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     setValue(e.target.value);
@@ -63,7 +65,7 @@ export function MessageSearch({
 
   const clear = () => {
     setValue('');
-    lastEmitted.current = '';
+    setLastEmitted('');
     if (timerRef.current) clearTimeout(timerRef.current);
     onSearch('');
   };

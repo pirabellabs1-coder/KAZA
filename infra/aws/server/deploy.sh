@@ -31,11 +31,26 @@ aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX" --with-decryp
   echo "NODE_ENV='production'"
 } >> .env.tmp
 mv .env.tmp .env
-envval() { grep "^$1=" .env | head -1 | cut -d= -f2- | sed "s/^'//; s/'\$//"; }
+# Valeur d'une clé du .env (vide si absente : ne doit pas arrêter le script).
+envval() { { grep "^$1=" .env || true; } | head -1 | cut -d= -f2- | sed "s/^'//; s/'\$//"; }
 SITE_HOST="$(envval SITE_HOST)"
 grep -q '^NEXT_PUBLIC_SITE_URL=' .env || echo "NEXT_PUBLIC_SITE_URL='https://${SITE_HOST}'" >> .env
 grep -q '^NEXT_PUBLIC_APP_URL=' .env  || echo "NEXT_PUBLIC_APP_URL='https://${SITE_HOST}'" >> .env
 umask 022
+
+# 1b. Configuration Caddy : site principal + redirections permanentes
+#     (www.<domaine> et anciennes adresses listées dans REDIRECT_HOSTS).
+REDIRECT_HOSTS="$(envval REDIRECT_HOSTS)"
+{
+  sed -n '1,/^}$/p' Caddyfile.site
+  for h in $REDIRECT_HOSTS; do
+    printf '
+%s {
+	redir https://{$SITE_HOST}{uri} permanent
+}
+' "$h"
+  done
+} > Caddyfile
 
 # 2. Migrations
 DATABASE_URL="$(envval DATABASE_URL)"

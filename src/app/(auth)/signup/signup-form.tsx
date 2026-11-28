@@ -164,7 +164,7 @@ export function SignupForm() {
           </p>
         </div>
 
-        <div className="stagger-children grid gap-3">
+        <div className="stagger-children grid min-w-0 gap-3">
           {ROLE_LIST.map((r) => {
             const Icon = r.icon;
             return (
@@ -173,13 +173,13 @@ export function SignupForm() {
                 type="button"
                 onClick={() => chooseRole(r.value)}
                 className={cn(
-                  "group flex items-center gap-4 rounded-2xl border-2 border-border bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md",
+                  "group flex w-full min-w-0 items-center gap-3 rounded-2xl border-2 border-border bg-white p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md sm:gap-4 sm:p-4",
                   r.hoverBorder,
                 )}
               >
                 <div
                   className={cn(
-                    "flex size-12 shrink-0 items-center justify-center rounded-xl",
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-12",
                     r.softBg,
                     r.iconText,
                   )}
@@ -190,7 +190,8 @@ export function SignupForm() {
                   <p className="font-heading text-base font-semibold text-kaza-navy">
                     {r.label}
                   </p>
-                  <p className="truncate text-sm text-muted-foreground">
+                  {/* Description masquée sur téléphone : la carte reste lisible. */}
+                  <p className="hidden text-sm text-muted-foreground sm:line-clamp-2 sm:block">
                     {r.tagline}
                   </p>
                 </div>

@@ -121,6 +121,8 @@ export const propertyFormSchema = z.object({
     .url("URL vidéo invalide")
     .optional()
     .or(z.literal("")),
+  /** Chemin S3 de la vidéo envoyée (zone temporaire de l'utilisateur). */
+  videoPath: z.string().max(300).optional().or(z.literal("")),
   panorama360Url: z
     .string()
     .url("URL panorama invalide")
@@ -224,6 +226,7 @@ export const propertyStepSchemas = {
   5: propertyFormSchema.pick({
     photos: true,
     videoUrl: true,
+    videoPath: true,
     panorama360Url: true,
     floorPlanUrl: true,
   }),
@@ -288,7 +291,7 @@ export const propertyStepFieldKeys = {
     "petsAllowed",
     "smokingAllowed",
   ],
-  5: ["photos", "videoUrl", "panorama360Url", "floorPlanUrl"],
+  5: ["photos", "videoUrl", "videoPath", "panorama360Url", "floorPlanUrl"],
   6: [
     "priceMonthly",
     "charges",

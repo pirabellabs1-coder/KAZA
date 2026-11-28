@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   IdCard,
   FileText,
@@ -39,6 +45,42 @@ import {
 
 const MOTIVATION_STORAGE_KEY = "kaza.tenant.motivation_letter";
 
+// Lettre de motivation : localStorage (acceptable pour le MVP), exposé via
+// useSyncExternalStore (snapshot serveur = "" puis valeur stockée après
+// hydratation). La valeur en mémoire sert de repli si localStorage échoue.
+let motivationMemory = "";
+const motivationListeners = new Set<() => void>();
+
+function subscribeMotivation(listener: () => void) {
+  motivationListeners.add(listener);
+  return () => {
+    motivationListeners.delete(listener);
+  };
+}
+
+function getMotivationSnapshot(): string {
+  try {
+    return window.localStorage.getItem(MOTIVATION_STORAGE_KEY) ?? motivationMemory;
+  } catch {
+    // ignore (private mode)
+    return motivationMemory;
+  }
+}
+
+function getMotivationServerSnapshot(): string {
+  return "";
+}
+
+function writeMotivation(value: string) {
+  motivationMemory = value;
+  try {
+    window.localStorage.setItem(MOTIVATION_STORAGE_KEY, value);
+  } catch {
+    // ignore
+  }
+  motivationListeners.forEach((listener) => listener());
+}
+
 const ACCEPT = "image/jpeg,image/png,application/pdf";
 
 interface Guarantor {
@@ -62,8 +104,13 @@ function formatDate(iso: string): string {
 }
 
 export default function TenantDocumentsPage() {
-  const [motivation, setMotivation] = useState("");
-  const [motivationLoaded, setMotivationLoaded] = useState(false);
+  const motivation = useSyncExternalStore(
+    subscribeMotivation,
+    getMotivationSnapshot,
+    getMotivationServerSnapshot,
+  );
+  // Chaque modification est persistée immédiatement (autosave).
+  const setMotivation = writeMotivation;
   const [hasGuarantor, setHasGuarantor] = useState(false);
   const [guarantor, setGuarantor] = useState<Guarantor>({
     fullName: "",
@@ -108,26 +155,6 @@ export default function TenantDocumentsPage() {
       active = false;
     };
   }, []);
-
-  // Lettre de motivation : localStorage (acceptable pour le MVP).
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(MOTIVATION_STORAGE_KEY);
-      if (stored) setMotivation(stored);
-    } catch {
-      // ignore (SSR / private mode)
-    }
-    setMotivationLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    if (!motivationLoaded) return;
-    try {
-      window.localStorage.setItem(MOTIVATION_STORAGE_KEY, motivation);
-    } catch {
-      // ignore
-    }
-  }, [motivation, motivationLoaded]);
 
   const completion = useMemo(() => {
     let score = 0;

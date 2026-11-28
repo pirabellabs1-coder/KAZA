@@ -72,12 +72,14 @@ export function ConversationView({
   // Polling : nouveaux messages reçus de l'interlocuteur toutes les 5 s
   // (onglet visible uniquement). Remplace l'ancien canal Supabase Realtime.
   // ---------------------------------------------------------------
-  const lastSeenRef = useRef<string>(
+  // Lazy initializer: Date.now() is evaluated once at mount, not on every render.
+  const [initialLastSeen] = useState(() =>
     initialMessages.reduce(
       (max, m) => (m.createdAt > max ? m.createdAt : max),
       new Date(Date.now() - 60_000).toISOString(),
     ),
   );
+  const lastSeenRef = useRef<string>(initialLastSeen);
 
   useEffect(() => {
     let cancelled = false;
