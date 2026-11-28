@@ -195,7 +195,7 @@ JSON
 )"
 aws s3api put-bucket-policy --bucket "$BUCKET" --policy "$POLICY"
 # Envoi direct navigateur → S3 (vidéos, POST présigné) : seulement depuis le site.
-SITE_ORIGINS="\"https://$(get_param SITE_HOST)\""
+SITE_ORIGINS="\"https://$(get_param SITE_HOST)\",\"https://www.$(get_param SITE_HOST)\""
 [ -n "${EXTRA_ORIGINS:-}" ] && SITE_ORIGINS="${SITE_ORIGINS},${EXTRA_ORIGINS}"
 aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration "{
   \"CORSRules\": [ { \"AllowedOrigins\": [ ${SITE_ORIGINS} ], \"AllowedMethods\": [\"POST\"],
