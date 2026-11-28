@@ -10,10 +10,10 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { createPayment } from "@/lib/payments";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 import { PLAN_DETAILS } from "@/lib/queries/subscriptions";

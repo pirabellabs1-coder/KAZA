@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Wrench } from "lucide-react";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 export const metadata: Metadata = {
   title: "Maintenance en cours — Kaabo",

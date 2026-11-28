@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { getPointsBalance } from "@/lib/queries/kaza-points";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Server action : solde Kaabo Points de l'utilisateur courant.

@@ -4,7 +4,7 @@ import { Building2, Plus, Sparkles } from "lucide-react";
 import { PropertyCard } from "@/components/property/property-card";
 import { Button } from "@/components/ui/button";
 import { listPublicProperties } from "@/lib/queries/properties";
-import { getCurrentUser } from "@/lib/supabase/queries/users";
+import { getCurrentUser } from "@/lib/db/queries/users";
 
 export const metadata: Metadata = {
   title: "Propriétés",

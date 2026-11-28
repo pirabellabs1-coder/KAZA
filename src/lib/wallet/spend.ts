@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 // =============================================================================
 // Kaabo — Débit / crédit du solde Kaabo (wallet) pour payer un service.

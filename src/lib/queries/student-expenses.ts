@@ -6,9 +6,9 @@ import "server-only";
 // membres ACCEPTED du groupe (RLS). Lecture via le client serveur (loose cast).
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 async function loose(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient;

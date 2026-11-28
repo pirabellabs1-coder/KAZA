@@ -91,9 +91,9 @@ export default function ApiDocsPage() {
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Button asChild className="bg-white text-kaza-navy hover:bg-white/90">
-            <Link href="/signup?role=DEVELOPER">
+            <Link href="/contact">
               <Code2 className="mr-1.5 size-4" />
-              Créer un compte développeur
+              Demander un accès API
             </Link>
           </Button>
           <Button
@@ -581,9 +581,9 @@ function verify(rawBody, signature, secret) {
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button asChild>
-                <Link href="/signup?role=DEVELOPER">
+                <Link href="/contact">
                   <Code2 className="mr-1.5 size-4" />
-                  Créer un compte développeur
+                  Demander un accès API
                 </Link>
               </Button>
               <Button asChild variant="outline">

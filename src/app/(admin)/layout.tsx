@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { getAdminStats, type AdminStats } from "@/lib/queries/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { settleAll } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

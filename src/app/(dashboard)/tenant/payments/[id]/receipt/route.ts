@@ -12,8 +12,8 @@
 // d'où l'utilisateur peut « Enregistrer en PDF ».
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/supabase/queries";
+import { createClient } from "@/lib/db/server";
+import { getCurrentUser } from "@/lib/db/queries";
 import { formatPrice, formatDate } from "@/lib/utils";
 import { PIRABEL } from "@/lib/legal/pirabel";
 

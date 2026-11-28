@@ -9,7 +9,7 @@ import "server-only";
 //                      points_awarded, completed_at, created_at)
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type ReferralStatus = "PENDING" | "COMPLETED" | "EXPIRED" | "CANCELLED";
 

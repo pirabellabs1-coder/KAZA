@@ -1,0 +1,31 @@
+# Dépendances et artefacts locaux
+node_modules
+.next
+out
+coverage
+playwright-report
+test-results
+*.log
+.env
+.env.*
+!.env.example
+
+# Outillage / docs (inutiles à l'exécution)
+.git
+.github
+.claude
+.team
+.vercel
+openspec
+tests
+infra
+supabase
+Dockerfile
+.dockerignore
+
+# Maquettes HTML de conception (dossiers *_kaza, *_mobile, messages…)
+*_kaza
+*_kaza_*
+*_mobile
+messages
+.deploy-tmp

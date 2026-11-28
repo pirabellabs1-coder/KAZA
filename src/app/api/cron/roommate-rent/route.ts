@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
+import { isCronAuthorized } from "@/lib/cron/auth";
 import { generateMonthlyRentExpenses } from "@/lib/roommate/recurring-rent";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 // =============================================================================
 // Kaabo — Cron : loyer partagé mensuel des colocations (le 1er du mois)
@@ -11,23 +12,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // Génère la dépense « Loyer — <mois> » répartie entre colocataires pour chaque
 // colocation active. Idempotent (ne recrée pas le loyer du mois déjà généré).
 //
-// Sécurité : header `Authorization: Bearer ${CRON_SECRET}` (Vercel Cron) ou
-// `?secret=` pour un déclenchement manuel.
+// Sécurité : en-tête `Authorization: Bearer ${CRON_SECRET}` (src/lib/cron/auth.ts),
+// envoyé par /etc/cron.d/kaza sur l'instance EC2.
 // =============================================================================
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function isAuthorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const auth = req.headers.get("authorization");
-  if (auth === `Bearer ${secret}`) return true;
-  return req.nextUrl.searchParams.get("secret") === secret;
-}
-
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isAuthorized(req)) {
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
   try {

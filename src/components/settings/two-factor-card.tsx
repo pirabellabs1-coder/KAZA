@@ -3,7 +3,12 @@
 import { useEffect, useState, useTransition } from "react";
 import { ShieldCheck, ShieldX, Loader2, KeyRound } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
+import {
+  confirmTotpEnrollment,
+  disableTotp,
+  getTotpStatus,
+  startTotpEnrollment,
+} from "@/actions/two-factor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,15 +24,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast-helper";
 
 // =============================================================================
-// TwoFactorCard — Authentification à deux facteurs (TOTP) via Supabase MFA.
-// Flux réel : enroll → QR code → vérification du code à 6 chiffres → actif.
-// Désactivation via unenroll. Aucune donnée fictive.
+// TwoFactorCard — Authentification à deux facteurs (TOTP) via Cognito.
+// Flux réel : QR code → vérification du code à 6 chiffres → actif.
+// Désactivation côté serveur. Aucune donnée fictive.
 // =============================================================================
 
 type View = "loading" | "off" | "enrolling" | "on";
 
 interface EnrollData {
-  factorId: string;
   qrCode: string; // data URI SVG
   secret: string;
 }
@@ -36,28 +40,20 @@ export function TwoFactorCard() {
   const [view, setView] = useState<View>("loading");
   const [enroll, setEnroll] = useState<EnrollData | null>(null);
   const [code, setCode] = useState("");
-  const [activeFactorId, setActiveFactorId] = useState<string | null>(null);
+  const [disablePassword, setDisablePassword] = useState("");
+  const [disableCode, setDisableCode] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  // État initial : l'utilisateur a-t-il déjà un facteur TOTP vérifié ?
+  // État initial : la 2FA est-elle déjà active ?
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const supabase = createClient();
-      const { data, error } = await supabase.auth.mfa.listFactors();
-      if (cancelled) return;
-      if (error) {
-        setView("off");
-        return;
-      }
-      const verified = data?.totp?.[0];
-      if (verified) {
-        setActiveFactorId(verified.id);
-        setView("on");
-      } else {
-        setView("off");
-      }
-    })();
+    getTotpStatus()
+      .then(({ enabled }) => {
+        if (!cancelled) setView(enabled ? "on" : "off");
+      })
+      .catch(() => {
+        if (!cancelled) setView("off");
+      });
     return () => {
       cancelled = true;
     };
@@ -65,30 +61,12 @@ export function TwoFactorCard() {
 
   function startEnroll() {
     startTransition(async () => {
-      const supabase = createClient();
-
-      // Nettoie d'éventuels facteurs TOTP non vérifiés (tentatives passées).
-      const { data: list } = await supabase.auth.mfa.listFactors();
-      const stale = (list?.all ?? []).filter(
-        (f) => f.factor_type === "totp" && f.status !== "verified",
-      );
-      for (const f of stale) {
-        await supabase.auth.mfa.unenroll({ factorId: f.id });
-      }
-
-      const { data, error } = await supabase.auth.mfa.enroll({
-        factorType: "totp",
-        friendlyName: `Kaabo ${new Date().toISOString().slice(0, 19)}`,
-      });
-      if (error || !data) {
-        toast.error(error?.message ?? "Impossible de démarrer l'activation.");
+      const res = await startTotpEnrollment();
+      if (!res.success || !res.data) {
+        toast.error(res.success ? "Impossible de démarrer l'activation." : res.error);
         return;
       }
-      setEnroll({
-        factorId: data.id,
-        qrCode: data.totp.qr_code,
-        secret: data.totp.secret,
-      });
+      setEnroll(res.data);
       setCode("");
       setView("enrolling");
     });
@@ -102,23 +80,11 @@ export function TwoFactorCard() {
       return;
     }
     startTransition(async () => {
-      const supabase = createClient();
-      const { data: challenge, error: cErr } =
-        await supabase.auth.mfa.challenge({ factorId: enroll.factorId });
-      if (cErr || !challenge) {
-        toast.error(cErr?.message ?? "Échec de la vérification.");
+      const res = await confirmTotpEnrollment(cleaned);
+      if (!res.success) {
+        toast.error(res.error);
         return;
       }
-      const { error: vErr } = await supabase.auth.mfa.verify({
-        factorId: enroll.factorId,
-        challengeId: challenge.id,
-        code: cleaned,
-      });
-      if (vErr) {
-        toast.error("Code incorrect ou expiré. Réessayez.");
-        return;
-      }
-      setActiveFactorId(enroll.factorId);
       setEnroll(null);
       setCode("");
       setView("on");
@@ -127,32 +93,22 @@ export function TwoFactorCard() {
   }
 
   function cancelEnroll() {
-    if (!enroll) {
-      setView("off");
-      return;
-    }
-    const factorId = enroll.factorId;
-    startTransition(async () => {
-      const supabase = createClient();
-      await supabase.auth.mfa.unenroll({ factorId });
-      setEnroll(null);
-      setCode("");
-      setView("off");
-    });
+    // Tant que le premier code n'est pas vérifié, la 2FA n'est pas active :
+    // il suffit d'abandonner la clé générée.
+    setEnroll(null);
+    setCode("");
+    setView("off");
   }
 
   function disable2fa() {
-    if (!activeFactorId) return;
     startTransition(async () => {
-      const supabase = createClient();
-      const { error } = await supabase.auth.mfa.unenroll({
-        factorId: activeFactorId,
-      });
-      if (error) {
-        toast.error(error.message ?? "Impossible de désactiver la 2FA.");
+      const res = await disableTotp(disablePassword, disableCode);
+      setDisablePassword("");
+      setDisableCode("");
+      if (!res.success) {
+        toast.error(res.error);
         return;
       }
-      setActiveFactorId(null);
       setView("off");
       toast.success("Double authentification désactivée.");
     });
@@ -272,10 +228,35 @@ export function TwoFactorCard() {
                 réinitialiser l&apos;accès.
               </AlertDescription>
             </Alert>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="disable-2fa-password">Mot de passe actuel</Label>
+                <Input
+                  id="disable-2fa-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={disablePassword}
+                  onChange={(e) => setDisablePassword(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="disable-2fa-code">Code de l&apos;application</Label>
+                <Input
+                  id="disable-2fa-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  value={disableCode}
+                  onChange={(e) =>
+                    setDisableCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                />
+              </div>
+            </div>
             <Button
               variant="outline"
               onClick={disable2fa}
-              disabled={isPending}
+              disabled={isPending || !disablePassword || disableCode.length !== 6}
               className="text-rose-600 hover:text-rose-700"
             >
               {isPending ? (

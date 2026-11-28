@@ -8,7 +8,7 @@ import "server-only";
 // est compatible avec les policies RLS (`messages_select_own`).
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import type { Message } from "@/types/properties";
 
 export interface ConversationListItem {

@@ -11,10 +11,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Building2, MapPin, Star } from "lucide-react";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { Badge } from "@/components/ui/badge";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import type { AgencySettings } from "@/actions/agency-settings";
 
 export const dynamic = "force-dynamic";

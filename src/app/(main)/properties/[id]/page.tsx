@@ -30,7 +30,7 @@ import {
   listPublicProperties,
 } from "@/lib/queries/properties";
 import { getPropertyReviews } from "@/lib/queries/reviews";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export async function generateMetadata({
   params,

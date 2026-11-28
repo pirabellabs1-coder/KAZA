@@ -18,15 +18,15 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { writeAuditLog } from "@/lib/audit/write-log";
 import { createNotification } from "@/actions/notifications";
 import { awardPoints } from "@/lib/points/award";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -923,7 +923,7 @@ export async function notifyContractRenewal(
   const { data: contract } = await adminDb
     .from("contracts")
     .select(
-      `id, end_date,
+      `id,
        rental:rentals!contracts_rental_id_fkey(
          tenant_id,
          property:properties!rentals_property_id_fkey(owner_id, title)

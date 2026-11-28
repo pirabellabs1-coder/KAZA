@@ -31,7 +31,7 @@ import { PushTokenRegister } from "@/components/shared/push-token-register";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { getInitials } from "@/lib/utils";
 import { logout } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { getUnreadNotificationCount } from "@/actions/live-updates";
 
 const ROLE_LABELS: Record<string, string> = {
   OWNER: "Propriétaire",
@@ -70,7 +70,7 @@ export function DashboardShell({
   // Sidebar collapse state — persisté en localStorage. Vrai = sidebar masquée.
   const [collapsed, setCollapsed] = useState(false);
   // Compteur de notifications non lues — initialisé côté serveur puis tenu à
-  // jour en temps réel via Supabase Realtime (INSERT/UPDATE sur notifications).
+  // jour par polling (toutes les 30 s).
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
 
   // Resynchronise si le serveur renvoie un nouveau compte (revalidation/nav).
@@ -78,57 +78,33 @@ export function DashboardShell({
     setUnreadCount(initialUnreadCount);
   }, [initialUnreadCount]);
 
-  // Abonnement Realtime : on recompte les non-lues à chaque changement sur
-  // la table notifications de l'utilisateur courant (nouvelle notif, lecture).
+  // Polling : on recompte les non-lues toutes les 30 s (et au retour sur
+  // l'onglet). Remplace l'ancien canal Supabase Realtime.
   useEffect(() => {
     if (!user.id) return;
-    const supabase = createClient();
+    let cancelled = false;
 
     async function refreshCount() {
+      if (document.visibilityState !== "visible") return;
       // try/catch : un echec reseau ne doit pas faire planter le shell, on
       // conserve simplement le dernier compteur connu.
       try {
-        const { count } = await supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .is("read_at", null);
-        setUnreadCount(count ?? 0);
+        const count = await getUnreadNotificationCount();
+        if (!cancelled && count !== null) setUnreadCount(count);
       } catch (err) {
         if (process.env.NODE_ENV !== "production") {
-           
           console.error("[dashboard-shell] refreshCount:", err);
         }
       }
     }
 
-    const channel = supabase
-      .channel(`notifications:${user.id}`)
-      .on(
-        "postgres_changes" as never,
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${user.id}`,
-        } as never,
-        () => {
-          void refreshCount();
-        },
-      )
-      .subscribe((status) => {
-        // Gestion d'erreur Realtime : on log les etats degradant sans geler
-        // l'UI. Le compteur reste sur sa derniere valeur connue (SSR ou refetch).
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          if (process.env.NODE_ENV !== "production") {
-             
-            console.error("[dashboard-shell] Realtime notifications:", status);
-          }
-        }
-      });
-
+    const id = window.setInterval(() => void refreshCount(), 30_000);
+    const onVisible = () => void refreshCount();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user.id]);
 

@@ -6,7 +6,7 @@ import "server-only";
 // colocataire qui a avancé l'argent (paid_by). Idempotent.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 export interface SettleShareResult {
   ok: boolean;

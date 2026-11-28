@@ -6,7 +6,7 @@ import "server-only";
 // (agent assigné) et properties (bien d'intérêt éventuel).
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type LeadStage =
   | "NEW"

@@ -1,10 +1,11 @@
 "use server";
 
+import { containsPattern } from "@/lib/db/filter-value";
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Recherche de biens pour le comparateur (données réelles)
@@ -73,7 +74,8 @@ export async function searchComparableProperties(
 
   const term = (query ?? "").trim();
   if (term) {
-    q = q.or(`title.ilike.%${term}%,address.ilike.%${term}%`);
+    const v = containsPattern(term);
+    q = q.or(`title.ilike.${v},address.ilike.${v}`);
   }
 
   const { data, error } = await q;

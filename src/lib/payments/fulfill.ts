@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import type { WebhookEvent, TransactionStatus } from "./types";
 import { computeReleaseDate, holdInEscrow } from "@/lib/escrow";

@@ -7,9 +7,9 @@ import "server-only";
 // du bien (property.owner_id). Lecture via service role, filtrage strict en code.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 export interface UserContract {
   id: string;

@@ -55,7 +55,7 @@ export const signupSchema = z
       .string()
       .min(1, "Veuillez confirmer votre mot de passe"),
     role: z.enum(
-      ["OWNER", "TENANT", "STUDENT", "AGENCY", "BUYER", "DEVELOPER"],
+      ["OWNER", "TENANT", "STUDENT", "AGENCY", "BUYER"],
       {
         message: "Veuillez selectionner un role valide",
       },

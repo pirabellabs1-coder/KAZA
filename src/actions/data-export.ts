@@ -9,10 +9,10 @@ import "server-only";
 // renvoie QUE les lignes appartenant à l'utilisateur courant.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export interface DataExportResult {
   success: boolean;

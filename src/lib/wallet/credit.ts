@@ -6,7 +6,7 @@ import "server-only";
 // `on_wallet_tx_insert` met à jour balance_fcfa / total_in_fcfa.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 export interface CreditWalletResult {
   ok: boolean;

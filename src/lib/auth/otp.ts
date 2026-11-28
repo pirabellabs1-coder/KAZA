@@ -1,9 +1,10 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual, randomInt } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
+import { getPool } from "@/lib/db/pool";
 
 // =============================================================================
 // Kaabo — Codes de vérification email (OTP) : génération + vérification.
@@ -18,13 +19,13 @@ const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 45 * 1000; // anti-spam : 1 envoi / 45 s
 
 function secret(): string {
-  // SUPABASE_SERVICE_ROLE_KEY est toujours présent côté serveur ; sert de clé
-  // de hachage si OTP_SECRET n'est pas défini.
-  return (
-    process.env.OTP_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "kaza-otp-fallback-secret"
-  );
+  // Clé HMAC des codes (paramètre SSM /kaza/prod/OTP_SECRET en production).
+  const key = process.env.OTP_SECRET;
+  if (key) return key;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("OTP_SECRET manquant : impossible de générer un code de vérification.");
+  }
+  return "kaza-otp-dev-only-secret";
 }
 
 function hashCode(code: string): string {
@@ -136,16 +137,23 @@ export async function verifyEmailOtp(
   if (new Date(row.expires_at).getTime() < Date.now()) {
     return { ok: false, error: "Code expiré. Demandez un nouveau code." };
   }
-  if (row.attempts >= MAX_ATTEMPTS) {
-    await db
-      .from("email_otps")
-      .update({ consumed_at: new Date().toISOString() })
-      .eq("id", row.id);
-    return {
-      ok: false,
-      error: "Trop de tentatives. Demandez un nouveau code.",
-    };
+  // Réservation ATOMIQUE d'une tentative avant comparaison : des requêtes
+  // parallèles ne peuvent pas dépasser MAX_ATTEMPTS (anti force brute).
+  const pool = getPool();
+  const reserved = await pool.query<{ attempts: number }>(
+    `UPDATE public.email_otps SET attempts = attempts + 1
+      WHERE id = $1 AND attempts < $2 AND consumed_at IS NULL AND expires_at > NOW()
+      RETURNING attempts`,
+    [row.id, MAX_ATTEMPTS],
+  );
+  if (reserved.rowCount === 0) {
+    await pool.query(
+      `UPDATE public.email_otps SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL`,
+      [row.id],
+    );
+    return { ok: false, error: "Trop de tentatives. Demandez un nouveau code." };
   }
+  const used = reserved.rows[0].attempts;
 
   let match = false;
   try {
@@ -157,11 +165,7 @@ export async function verifyEmailOtp(
   }
 
   if (!match) {
-    await db
-      .from("email_otps")
-      .update({ attempts: row.attempts + 1 })
-      .eq("id", row.id);
-    const left = MAX_ATTEMPTS - (row.attempts + 1);
+    const left = MAX_ATTEMPTS - used;
     return {
       ok: false,
       error:
@@ -171,10 +175,13 @@ export async function verifyEmailOtp(
     };
   }
 
-  // Succès → consomme le code.
-  await db
-    .from("email_otps")
-    .update({ consumed_at: new Date().toISOString() })
-    .eq("id", row.id);
+  // Succès → consommation atomique (un code ne sert qu'une fois).
+  const consumed = await pool.query(
+    `UPDATE public.email_otps SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL RETURNING id`,
+    [row.id],
+  );
+  if (consumed.rowCount === 0) {
+    return { ok: false, error: "Aucun code valide. Demandez un nouveau code." };
+  }
   return { ok: true };
 }

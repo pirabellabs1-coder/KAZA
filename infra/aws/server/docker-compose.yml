@@ -1,0 +1,39 @@
+# Services KAZA sur l'instance EC2 (déposé dans /opt/kaza par deploy.sh).
+services:
+  app:
+    image: ${KAZA_IMAGE:?KAZA_IMAGE manquant}
+    env_file: .env
+    environment:
+      DATABASE_SSL_CA: /certs/rds-ca.pem
+    volumes:
+      - ./rds-ca.pem:/certs/rds-ca.pem:ro
+    restart: always
+    expose:
+      - "3000"
+    mem_limit: 1400m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_HOST: ${SITE_HOST:?SITE_HOST manquant}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  caddy_data:
+  caddy_config:

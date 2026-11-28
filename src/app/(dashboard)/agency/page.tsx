@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/card";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import {
   getOwnerPortfolioStats,
   listPropertiesByOwner,

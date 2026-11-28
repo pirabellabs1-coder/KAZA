@@ -1,10 +1,10 @@
 import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { parseWebhook, getPaymentStatus } from "@/lib/payments";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import {
   applyPaymentStatus,
   FINAL_STATUSES,

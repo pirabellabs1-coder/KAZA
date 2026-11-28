@@ -6,7 +6,7 @@ import "server-only";
 // plan est gratuit. NE débite PAS le wallet (l'argent vient du provider).
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { getPlan } from "@/lib/queries/plans";
 import { PLAN_DETAILS } from "@/lib/queries/subscriptions";

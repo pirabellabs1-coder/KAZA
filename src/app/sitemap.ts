@@ -1,9 +1,9 @@
 import "server-only";
 
 import type { MetadataRoute } from "next";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import { JOBS } from "@/app/(main)/carrieres/page";
 import { BLOG_ARTICLES } from "@/lib/blog-data";
 

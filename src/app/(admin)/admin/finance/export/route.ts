@@ -10,7 +10,7 @@
 // =============================================================================
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { toCsv, csvResponse } from "@/lib/export/csv";
 
 export const dynamic = "force-dynamic";

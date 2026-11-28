@@ -70,7 +70,7 @@ export function SignupForm() {
     const roleParam = searchParams.get("role")?.toUpperCase();
     if (
       roleParam &&
-      ["TENANT", "OWNER", "STUDENT", "BUYER", "AGENCY", "DEVELOPER"].includes(
+      ["TENANT", "OWNER", "STUDENT", "BUYER", "AGENCY"].includes(
         roleParam,
       )
     ) {

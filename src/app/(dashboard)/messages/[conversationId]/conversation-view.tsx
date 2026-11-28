@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { MessageReadIndicator } from "@/components/messaging/message-read-indicator";
 import { MessageSearch } from "@/components/messaging/message-search";
 import { toast } from "@/components/ui/toast-helper";
-import { createClient } from "@/lib/supabase/client";
+import { getNewMessagesFrom } from "@/actions/live-updates";
 import { cn, getInitials } from "@/lib/utils";
 
 interface Message {
@@ -33,15 +33,6 @@ interface ConversationViewProps {
   otherUserName: string;
   propertyId: string | null;
   initialMessages: Message[];
-}
-
-interface RawIncomingMessage {
-  id: string;
-  sender_id: string;
-  recipient_id: string;
-  property_id: string | null;
-  content: string;
-  created_at: string;
 }
 
 export function ConversationView({
@@ -60,7 +51,7 @@ export function ConversationView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Ajoute un message en evitant les doublons (id + reconciliation optimistic
-  // -> remplacement par la version serveur quand elle arrive via realtime).
+  // -> remplacement par la version serveur quand elle arrive).
   const upsertMessage = useCallback(
     (msg: Message, options: { replaceTempFrom?: string } = {}) => {
       setMessages((prev) => {
@@ -78,60 +69,54 @@ export function ConversationView({
   );
 
   // ---------------------------------------------------------------
-  // Realtime subscription : INSERT sur messages pour cette paire d'utilisateurs
+  // Polling : nouveaux messages reçus de l'interlocuteur toutes les 5 s
+  // (onglet visible uniquement). Remplace l'ancien canal Supabase Realtime.
   // ---------------------------------------------------------------
+  const lastSeenRef = useRef<string>(
+    initialMessages.reduce(
+      (max, m) => (m.createdAt > max ? m.createdAt : max),
+      new Date(Date.now() - 60_000).toISOString(),
+    ),
+  );
+
   useEffect(() => {
-    const supabase = createClient();
+    let cancelled = false;
+    let inFlight = false;
 
-    // Channel filtre cote serveur sur recipient_id = currentUserId (RLS
-    // garantit qu'on ne voit que nos propres lignes), puis filtrage cote
-    // client sur sender_id = otherUserId pour scoper a la conversation.
-    const channel = supabase
-      .channel(`messages:${currentUserId}:${otherUserId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `recipient_id=eq.${currentUserId}`,
-        },
-        (payload) => {
-          // try/catch : un payload malforme ne doit pas faire planter la vue.
-          try {
-            const raw = payload.new as RawIncomingMessage;
-            if (raw.sender_id !== otherUserId) return;
-            if (propertyId && raw.property_id !== propertyId) return;
-            upsertMessage({
-              id: raw.id,
-              content: raw.content,
-              senderId: raw.sender_id,
-              createdAt: raw.created_at,
-            });
-          } catch (err) {
-            if (process.env.NODE_ENV !== "production") {
-               
-              console.error("[conversation-view] payload realtime:", err);
-            }
-          }
-        },
-      )
-      .subscribe((status) => {
-        // Gestion d'erreur Realtime : on log les etats degradant. Les messages
-        // restent envoyables (server action) et l'historique initial est intact ;
-        // seule la reception en direct est momentanement indisponible.
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          if (process.env.NODE_ENV !== "production") {
-             
-            console.error("[conversation-view] Realtime messages:", status);
-          }
+    async function poll() {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const incoming = await getNewMessagesFrom({
+          otherUserId,
+          propertyId,
+          since: lastSeenRef.current,
+        });
+        if (cancelled) return;
+        for (const msg of incoming) {
+          upsertMessage(msg);
+          if (msg.createdAt > lastSeenRef.current) lastSeenRef.current = msg.createdAt;
         }
-      });
+      } catch (err) {
+        // Les messages restent envoyables ; seule la réception en direct est
+        // momentanément indisponible.
+        if (process.env.NODE_ENV !== "production") {
+          console.error("[conversation-view] polling messages:", err);
+        }
+      } finally {
+        inFlight = false;
+      }
+    }
 
+    const id = window.setInterval(() => void poll(), 5_000);
+    const onVisible = () => void poll();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [currentUserId, otherUserId, propertyId, upsertMessage]);
+  }, [otherUserId, propertyId, upsertMessage]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({

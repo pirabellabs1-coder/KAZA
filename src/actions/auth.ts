@@ -3,16 +3,16 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { createEmailOtp, verifyEmailOtp, type OtpPurpose } from "@/lib/auth/otp";
 import { track } from "@/lib/analytics/track";
 import { DEMO_SESSION_COOKIE } from "@/lib/auth/demo-session";
-import type { LoginFormData, SignupFormData } from "@/validators/auth";
+import { signupSchema, type LoginFormData, type SignupFormData } from "@/validators/auth";
 
 type AuthResult = {
   error?: string;
@@ -85,10 +85,12 @@ async function clearDemoSessionCookie() {
 
 /** Retourne l'id du compte associé à un email (ou null s'il n'existe pas). */
 async function findUserIdByEmail(email: string): Promise<string | null> {
+  // Égalité stricte (les e-mails sont stockés en minuscules) : un ILIKE
+  // laisserait « _ » et « % » servir de jokers → détournement de compte.
   const { data } = await adminClient()
     .from("users")
     .select("id")
-    .ilike("email", email.trim())
+    .eq("email", email.trim().toLowerCase())
     .maybeSingle();
   return (data as { id?: string } | null)?.id ?? null;
 }
@@ -231,13 +233,32 @@ async function applyReferralBonus(
   }
 }
 
+/**
+ * Validation SERVEUR des données d'inscription (les server actions sont
+ * appelables directement : la validation du formulaire ne suffit pas).
+ * Le schéma n'autorise pas le rôle ADMIN.
+ */
+function parseSignup(data: SignupFormData): { data: SignupFormData } | { error: string } {
+  const parsed = signupSchema.safeParse(data);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Données d'inscription invalides." };
+  }
+  if ((parsed.data.role as string) === "ADMIN") {
+    return { error: "Rôle non autorisé." };
+  }
+  return { data: parsed.data as SignupFormData };
+}
+
 // =============================================================================
 // SIGNUP — Étape 1 : envoi d'un code de vérification par email
 // =============================================================================
 
 export async function requestSignupCode(
-  data: SignupFormData,
+  rawData: SignupFormData,
 ): Promise<AuthResult> {
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = data.email?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 
@@ -276,9 +297,12 @@ export async function requestSignupCode(
 // =============================================================================
 
 export async function verifySignupCode(
-  data: SignupFormData,
+  rawData: SignupFormData,
   code: string,
 ): Promise<AuthResult> {
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = data.email?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 
@@ -292,7 +316,10 @@ export async function verifySignupCode(
  * Crée le compte (email confirmé) + parrainage/notif + connexion immédiate.
  * Partagé par l'inscription par code et l'inscription directe.
  */
-async function createAndSignIn(data: SignupFormData): Promise<AuthResult> {
+async function createAndSignIn(rawData: SignupFormData): Promise<AuthResult> {
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = (data.email ?? "").trim().toLowerCase();
   const role = data.role as AuthRole;
   const admin = adminClient();
@@ -413,6 +440,17 @@ export async function loginAsAdmin(
     };
   }
 
+  // Compte protégé par la 2FA : le rôle sera contrôlé après le code
+  // (verifyAdminMfaLogin), aucune session n'est ouverte d'ici là.
+  try {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
+      return { success: true, mfaRequired: true };
+    }
+  } catch {
+    /* pas de 2FA détectable : on continue */
+  }
+
   // Rôle canonique depuis public.users (fallback metadata).
   const uid = authData.user?.id;
   let role: string =
@@ -476,6 +514,34 @@ export async function verifyMfaLogin(code: string): Promise<AuthResult> {
   await track({ eventType: "LOGIN" });
 
   return { success: true, redirectTo: ROLE_LANDING[role] ?? "/dashboard" };
+}
+
+/**
+ * Second facteur du portail admin : ouvre la session puis exige le rôle
+ * ADMIN en base (sinon la session est refermée aussitôt).
+ */
+export async function verifyAdminMfaLogin(code: string): Promise<AuthResult> {
+  const res = await verifyMfaLogin(code);
+  if (res.error) return res;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  let role: string | undefined;
+  if (user) {
+    const { data: prof } = await adminClient()
+      .from("users")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    role = (prof as { role?: string } | null)?.role;
+  }
+  if (role !== "ADMIN") {
+    await supabase.auth.signOut();
+    return { error: "Accès réservé aux administrateurs." };
+  }
+  return { success: true, redirectTo: "/admin" };
 }
 
 // =============================================================================

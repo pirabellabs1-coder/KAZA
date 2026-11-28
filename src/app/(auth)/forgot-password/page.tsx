@@ -23,8 +23,8 @@ export default function ForgotPasswordPage() {
             Mot de passe oublié&nbsp;?
           </h1>
           <p className="text-sm text-muted-foreground">
-            Entrez votre email, nous vous envoyons un lien sécurisé pour le
-            réinitialiser. Le lien expire après 30 minutes.
+            Entrez votre email : nous vous envoyons un code à 6 chiffres pour
+            choisir un nouveau mot de passe. Le code expire après 10 minutes.
           </p>
         </div>
       </FadeIn>

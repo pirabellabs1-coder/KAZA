@@ -61,3 +61,6 @@ scripts/
 _*.log
 build-err.log
 .props_tmp.json
+
+# Artefacts de déploiement local
+.deploy-tmp/

@@ -16,7 +16,7 @@ import 'server-only';
 // caller. Une notification ratée ne doit pas casser un paiement ou une visite.
 // =============================================================================
 
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient } from '@/lib/db/admin';
 import type { Enums, Json } from '@/types/supabase';
 
 import { sendPushBatch, type PushPayload } from './fcm';

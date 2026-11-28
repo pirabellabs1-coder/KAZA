@@ -2,8 +2,8 @@
 
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { createPayment, getPaymentStatus } from "@/lib/payments";
 import type { MomoCheckoutFields, PaymentProvider } from "@/lib/payments/types";
 import {
@@ -22,7 +22,7 @@ import {
   getRentalContractStatus,
 } from "@/lib/rentals/lifecycle";
 import { notifyRentPayment } from "@/lib/rentals/notify-payment";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 // =============================================================================
 // Kaabo - Server Actions Paiements

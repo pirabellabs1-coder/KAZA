@@ -16,8 +16,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { StatsCard } from "@/components/dashboard/stats-card";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/supabase/queries";
+import { createClient } from "@/lib/db/server";
+import { getCurrentUser } from "@/lib/db/queries";
 import { formatPrice, formatDate } from "@/lib/utils";
 import type { Payment } from "@/types/payments";
 

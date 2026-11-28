@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { writeAuditLog } from "@/lib/audit/write-log";
 import { refundFromEscrow } from "@/lib/escrow";

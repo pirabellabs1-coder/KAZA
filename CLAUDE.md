@@ -11,21 +11,26 @@ Trois espaces utilisateurs :
 
 ## Architecture Globale
 
-- **Frontend** : Next.js 15+ (App Router, React Server Components, Server Actions)
+- **Frontend** : Next.js 16 (App Router, React Server Components, Server Actions)
 - **Styling** : Tailwind CSS v4 + shadcn/ui
-- **Backend/BaaS** : Supabase (PostgreSQL + PostGIS, Auth, Storage, Realtime, Edge Functions)
-- **Paiements** : FedaPay (principal) + Kkiapay (fallback) - Mobile Money Benin
-- **Deploiement** : Vercel (frontend) + Supabase Cloud (backend)
-- **Cartes** : Mapbox GL JS
-- **SMS/OTP** : Twilio
-- **Emails** : Resend
-- **Push Notifications** : Firebase Cloud Messaging
+- **Hébergement** : AWS eu-north-1 (Stockholm) — EC2 + Docker + Caddy, image sur ECR
+- **Base de données** : AWS RDS PostgreSQL 17 + PostGIS ; migrations dans `supabase/migrations/` appliquées par `infra/aws/migrate.sh`
+- **Auth** : AWS Cognito (`src/lib/auth/cognito.ts`), cookies httpOnly, 2FA TOTP
+- **Fichiers** : AWS S3 + CloudFront (`src/lib/db/storage.ts`)
+- **Secrets** : SSM Parameter Store `/kaza/prod/*`
+- **Paiements** : FeexPay + Kkiapay - Mobile Money
+- **SMS/OTP** : Twilio · **Emails** : Resend
 
-Pas de serveur backend separe. Toute la logique serveur vit dans :
+Accès aux données : `src/lib/db/` expose une API identique à supabase-js
+(`createClient()` = utilisateur courant, RLS appliqué via `SET LOCAL ROLE authenticated` ;
+`createAdminClient()` = contourne le RLS, réservé aux webhooks/crons/admin).
+Ne pas réintroduire `@supabase/*`. Le temps réel est fait par polling (`src/actions/live-updates.ts`).
+Le proxy Next 16 est dans `src/proxy.ts` (session, maintenance, RBAC).
+
+Toute la logique serveur vit dans :
 - Next.js Server Actions (mutations)
-- Next.js Route Handlers (webhooks)
-- Supabase Edge Functions (taches asynchrones)
-- Supabase RLS (autorisation au niveau de la base de donnees)
+- Next.js Route Handlers (webhooks, crons appelés depuis l'EC2)
+- Postgres RLS (autorisation au niveau de la base de donnees)
 
 ## Style Visuel
 
@@ -37,10 +42,10 @@ Pas de serveur backend separe. Toute la logique serveur vit dans :
 
 ## Contraintes et Politiques
 
-- NE JAMAIS exposer les cles API au client (SUPABASE_SERVICE_ROLE_KEY, FEDAPAY_SECRET_KEY, etc. sont cote serveur uniquement)
+- NE JAMAIS exposer les cles API au client (DATABASE_URL, FEEXPAY_API_KEY, etc. sont cote serveur uniquement)
 - Toutes les variables sensibles doivent etre dans `.env.local` (jamais commit)
 - Les variables prefixees `NEXT_PUBLIC_` sont les seules accessibles cote client
-- Utiliser Supabase RLS pour la securite au niveau de la base de donnees
+- Utiliser le RLS Postgres pour la securite au niveau de la base de donnees
 - Verifier la signature HMAC sur tous les webhooks (FedaPay, Twilio)
 
 ## Dependances

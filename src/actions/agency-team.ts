@@ -8,10 +8,10 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 import type { ActionResult } from "./notifications";
 import type { AgencyRole, AgencyMemberStatus } from "@/lib/queries/agency-team";

@@ -4,9 +4,9 @@ import "server-only";
 
 import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Clés API (accès programmatique)

@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import { getAllCities, COUNTRIES } from "@/lib/geo/locations";
 import type { Enums } from "@/types/supabase";

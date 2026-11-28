@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Déploiement sur l'instance EC2 (exécuté via SSM, en root, depuis /opt/kaza).
+#   KAZA_IMAGE=<ecr>/kaza-web:<tag> ./deploy.sh
+# 1. génère .env depuis SSM Parameter Store (/kaza/prod/*)
+# 2. applique les migrations SQL (psql, TLS vérifié)
+# 3. tire l'image et redémarre les conteneurs
+# 4. installe la crontab des tâches planifiées
+# =============================================================================
+set -euo pipefail
+cd /opt/kaza
+
+: "${KAZA_IMAGE:?KAZA_IMAGE manquant}"
+REGION="${AWS_REGION:-eu-north-1}"
+PREFIX="/kaza/prod"
+
+# 1. Variables d'environnement (secrets compris) → .env (lisible par root seul)
+umask 077
+aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX" --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output text |
+  while IFS=$'\t' read -r name value; do
+    key="${name##*/}"
+    case "$key" in DB_PASSWORD|INSTANCE_ID|ECR_URI) continue ;; esac
+    # Valeur entre apostrophes : littérale pour Docker Compose (pas
+    # d'interpolation de « $ »). Une apostrophe dans un secret est refusée.
+    case "$value" in *\'*) echo "Valeur invalide pour $key (apostrophe)" >&2; exit 1 ;; esac
+    printf "%s='%s'\n" "$key" "$value"
+  done > .env.tmp
+{
+  echo "AWS_REGION='$REGION'"
+  echo "NODE_ENV='production'"
+} >> .env.tmp
+mv .env.tmp .env
+envval() { grep "^$1=" .env | head -1 | cut -d= -f2- | sed "s/^'//; s/'\$//"; }
+SITE_HOST="$(envval SITE_HOST)"
+grep -q '^NEXT_PUBLIC_SITE_URL=' .env || echo "NEXT_PUBLIC_SITE_URL='https://${SITE_HOST}'" >> .env
+grep -q '^NEXT_PUBLIC_APP_URL=' .env  || echo "NEXT_PUBLIC_APP_URL='https://${SITE_HOST}'" >> .env
+umask 022
+
+# 2. Migrations
+DATABASE_URL="$(envval DATABASE_URL)"
+DATABASE_URL="${DATABASE_URL}?sslmode=verify-full&sslrootcert=/opt/kaza/rds-ca.pem" \
+  bash ./infra/aws/migrate.sh
+
+# 3. Conteneurs
+export KAZA_IMAGE SITE_HOST
+if docker image inspect "$KAZA_IMAGE" >/dev/null 2>&1; then
+  echo "Image déjà présente localement : $KAZA_IMAGE"
+else
+  ECR_HOST="${KAZA_IMAGE%%/*}"
+  aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_HOST" >/dev/null
+  docker compose pull app
+fi
+docker compose up -d --remove-orphans
+docker image prune -af --filter "until=168h" >/dev/null || true
+
+# 4. Tâches planifiées : appel local direct au conteneur (hors Caddy, qui
+#    bloque /api/cron/* depuis Internet). Le secret reste dans l'environnement
+#    du conteneur, il n'est écrit nulle part ailleurs.
+cat > /etc/cron.d/kaza <<'CRON'
+SHELL=/bin/bash
+0 2 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/end-leases',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'end-leases',r.status))" >> /var/log/kaza-cron.log 2>&1
+30 2 * * * root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/release-escrow',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'release-escrow',r.status))" >> /var/log/kaza-cron.log 2>&1
+0 6 1 * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/roommate-rent',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'roommate-rent',r.status))" >> /var/log/kaza-cron.log 2>&1
+CRON
+chmod 644 /etc/cron.d/kaza
+
+# Vérification
+for i in $(seq 1 30); do
+  if docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"; then
+    echo "Déploiement OK : https://${SITE_HOST}"
+    exit 0
+  fi
+  sleep 3
+done
+docker compose logs --tail 80 app
+echo "L'application ne répond pas." >&2
+exit 1

@@ -46,8 +46,8 @@ import {
 } from "@/lib/queries/subscriptions";
 import { getOwnerPortfolioStats } from "@/lib/queries/owner-properties";
 import { getTeamStats } from "@/lib/queries/agency-team";
-import { createClient } from "@/lib/supabase/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/db/server";
+import type { SupabaseClient } from "@/lib/db/types";
 import { formatFcfa } from "@/lib/utils";
 import { SubscribeButton } from "@/components/subscriptions/subscribe-button";
 import { CancelSubscriptionButton } from "@/components/subscriptions/cancel-subscription-button";

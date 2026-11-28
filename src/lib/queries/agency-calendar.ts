@@ -6,7 +6,7 @@ import "server-only";
 // joint l'agent assigné + la propriété si applicable.
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type CalendarEventType =
   | "VISIT"

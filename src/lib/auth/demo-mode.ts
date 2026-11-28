@@ -1,18 +1,17 @@
 // =============================================================================
 // Kaabo - Demo Mode helpers (server-side)
 //
-// Quand aucun Supabase n'est branché, les server actions doivent retomber
+// Quand aucune base de données n'est branchée (DATABASE_URL absent), les server actions doivent retomber
 // gracieusement sur des réponses "mock success" plutôt que de planter avec
 // `fetch failed`. Ce helper centralise la détection du mode démo.
 // =============================================================================
 
 export function isDemoMode(): boolean {
-  // Sécurité : JAMAIS de mode démo en production. Si la config Supabase venait
+  // Sécurité : JAMAIS de mode démo en production. Si la config base venait
   // à manquer en prod, on ne doit pas retourner de faux succès silencieux —
   // mieux vaut une vraie erreur qu'une visite/contrat fantôme non persisté.
   if (process.env.NODE_ENV === "production") return false;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  return !url || url.includes("placeholder") || url.includes("example");
+  return !process.env.DATABASE_URL;
 }
 
 export type DemoActionResult<T = unknown> =

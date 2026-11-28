@@ -9,7 +9,7 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 /**
  * Annule une demande de visite. Sécurisé : ne met à jour que SA propre demande

@@ -1,7 +1,8 @@
+import { containsPattern } from "@/lib/db/filter-value";
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 
 // =============================================================================
 // Kaabo — Queries Admin (server-side)
@@ -169,7 +170,7 @@ export async function listAllUsers(
   if (filters.search && filters.search.trim()) {
     const s = filters.search.trim();
     q = q.or(
-      `first_name.ilike.%${s}%,last_name.ilike.%${s}%,email.ilike.%${s}%`,
+      `first_name.ilike.${containsPattern(s)},last_name.ilike.${containsPattern(s)},email.ilike.${containsPattern(s)}`,
     );
   }
 
@@ -273,7 +274,7 @@ export async function listAllProperties(
   }
   if (filters.search && filters.search.trim()) {
     const s = filters.search.trim();
-    q = q.or(`title.ilike.%${s}%,address.ilike.%${s}%`);
+    q = q.or(`title.ilike.${containsPattern(s)},address.ilike.${containsPattern(s)}`);
   }
 
   const { data, error } = await q;

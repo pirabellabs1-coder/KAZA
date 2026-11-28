@@ -6,7 +6,7 @@ import "server-only";
 // `users` pour enrichir email/avatar quand le membre a accepté l'invitation.
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type AgencyRole =
   | "DIRECTOR"
@@ -69,7 +69,7 @@ export async function listTeamMembers(
       `
       id, agency_id, member_id, invited_email, full_name, role, status,
       phone, permissions, hired_at, created_at,
-      user:users!agency_members_member_id_fkey(email, avatar_url)
+      user:users!agency_members_member_id_fkey(email, avatar_url:profile_photo_url)
     `,
     )
     .eq("agency_id", agencyId)
@@ -176,7 +176,7 @@ export async function getTeamMember(
       `
       id, agency_id, member_id, invited_email, full_name, role, status,
       phone, permissions, hired_at, created_at,
-      user:users!agency_members_member_id_fkey(email, avatar_url)
+      user:users!agency_members_member_id_fkey(email, avatar_url:profile_photo_url)
     `,
     )
     .eq("id", memberId)
