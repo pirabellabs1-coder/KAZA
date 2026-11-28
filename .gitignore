@@ -67,3 +67,5 @@ build-err.log
 
 # Saisie locale de secrets (jamais versionnée)
 *.local.txt
+
+infra/aws/.lambda-build/

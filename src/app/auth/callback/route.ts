@@ -3,9 +3,10 @@ import { timingSafeEqual } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { CognitoAuth, cognitoAdmin, type CookieAdapter } from "@/lib/auth/cognito";
-import { exchangeCode, isGoogleAuthEnabled, OAUTH_COOKIE } from "@/lib/auth/google-oauth";
+import { exchangeAndVerify, isGoogleAuthEnabled, OAUTH_COOKIE } from "@/lib/auth/google-oauth";
 import { landingFor } from "@/lib/auth/landing";
 import { createAdminClient } from "@/lib/db/admin";
+import { getPool } from "@/lib/db/pool";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,13 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Retour de Google (via Cognito) :
- *   1. contrôle du `state` et échange du code (PKCE) ;
- *   2. ouverture de la session Kaabo (cookies httpOnly) ;
- *   3. compte existant → Vue d'ensemble ; nouveau compte → choix du profil ;
- *      e-mail déjà inscrit avec mot de passe → pas de fusion automatique
- *      (évite la prise de contrôle d'un compte pré-créé), message explicite.
+ * Retour de Google :
+ *   1. contrôle du `state`, échange du code (PKCE), vérification de l'ID
+ *      token Google (signature, audience, nonce, e-mail vérifié) ;
+ *   2. compte Kaabo existant avec cet e-mail (y compris créé par e-mail +
+ *      mot de passe) → connexion à CE compte ; à la première liaison Google,
+ *      les autres sessions ouvertes sont révoquées ;
+ *   3. aucun compte → création, puis choix du profil.
  */
 export async function GET(req: NextRequest): Promise<Response> {
   const url = new URL(req.url);
@@ -36,55 +38,71 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  let saved: { state?: string; verifier?: string } = {};
+  let saved: { state?: string; verifier?: string; nonce?: string } = {};
   try {
     saved = JSON.parse(req.cookies.get(OAUTH_COOKIE)?.value ?? "{}");
   } catch {
     saved = {};
   }
-  if (!code || !state || !saved.state || !saved.verifier || !safeEqual(state, saved.state)) {
+  if (!code || !state || !saved.state || !saved.verifier || !saved.nonce || !safeEqual(state, saved.state)) {
     return toLogin("google-session-expiree");
   }
 
-  const tokens = await exchangeCode(code, saved.verifier);
-  if (!tokens?.id_token || !tokens.access_token) return toLogin("google-echec");
+  const verified = await exchangeAndVerify(code, saved.verifier, saved.nonce);
+  if (!verified.ok) return toLogin("google-echec");
+  const google = verified.identity;
 
-  // Session : les cookies sont écrits sur la réponse finale.
+  const admin = createAdminClient();
+  const pool = getPool();
+  const { data: existing } = await admin
+    .from("users")
+    .select("id, role")
+    .eq("email", google.email)
+    .maybeSingle();
+
+  let userId: string;
+  let destination: string;
+  if (existing) {
+    const row = existing as { id: string; role?: string };
+    userId = row.id;
+    const link = await pool.query<{ google_sub: string | null }>(
+      `SELECT raw_user_meta_data->>'google_sub' AS google_sub FROM auth.users WHERE id = $1`,
+      [userId],
+    );
+    const linkedSub = link.rows[0]?.google_sub ?? null;
+    if (linkedSub && linkedSub !== google.sub) return toLogin("google-echec");
+    if (!linkedSub) {
+      // Première connexion Google sur ce compte : on mémorise le lien et on
+      // ferme les sessions ouvertes ailleurs (protection si quelqu'un avait
+      // créé ce compte avec l'adresse de la personne avant elle).
+      await pool.query(
+        `UPDATE auth.users
+            SET raw_user_meta_data = raw_user_meta_data || jsonb_build_object('google_sub', $2::text),
+                email_confirmed_at = COALESCE(email_confirmed_at, NOW()), updated_at = NOW()
+          WHERE id = $1`,
+        [userId, google.sub],
+      );
+      await cognitoAdmin.globalSignOut(userId);
+    }
+    destination = landingFor(row.role);
+  } else {
+    const sub = await cognitoAdmin.createGoogleUser(google);
+    if (!sub) return toLogin("google-echec");
+    userId = sub;
+    destination = "/auth/choose-role";
+  }
+
+  // Session Kaabo (cookies httpOnly) écrite sur la réponse finale.
   const writes: { name: string; value: string | null; options?: Parameters<CookieAdapter["set"]>[2] }[] = [];
   const adapter: CookieAdapter = {
     get: (name) => req.cookies.get(name)?.value,
     set: (name, value, options) => writes.push({ name, value, options }),
     delete: (name) => writes.push({ name, value: null }),
   };
-  const auth = new CognitoAuth(adapter);
-  auth.establishSession({
-    IdToken: tokens.id_token,
-    AccessToken: tokens.access_token,
-    RefreshToken: tokens.refresh_token,
-    ExpiresIn: tokens.expires_in,
-  });
-  const user = await auth.currentUser();
-  if (!user?.email) return toLogin("google-echec");
-
-  const admin = createAdminClient();
-  const { data: profile } = await admin.from("users").select("role").eq("id", user.id).maybeSingle();
-
-  let destination: string;
-  if (profile) {
-    destination = landingFor((profile as { role?: string }).role);
-  } else {
-    const { data: sameEmail } = await admin
-      .from("users")
-      .select("id")
-      .eq("email", user.email.trim().toLowerCase())
-      .maybeSingle();
-    if (sameEmail) {
-      // Compte mot de passe existant : on n'ouvre pas de session Google
-      // séparée et on supprime l'utilisateur fédéré tout juste créé.
-      await cognitoAdmin.deleteUser(user.id);
-      return toLogin("google-compte-existant");
-    }
-    destination = "/auth/choose-role";
+  const session = await new CognitoAuth(adapter).signInWithGoogleProof(userId);
+  if (!session.ok) {
+    console.error("[google-oauth] ouverture de session:", session.error);
+    return toLogin(/suspendu/i.test(session.error ?? "") ? "google-suspendu" : "google-echec");
   }
 
   const res = NextResponse.redirect(new URL(destination, url.origin));

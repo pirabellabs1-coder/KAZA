@@ -35,8 +35,7 @@ const ERRORS: Record<string, string> = {
   "google-annule": "Connexion avec Google annulée.",
   "google-session-expiree": "La connexion avec Google a expiré. Réessayez.",
   "google-echec": "La connexion avec Google a échoué. Réessayez.",
-  "google-compte-existant":
-    "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe (ou « Mot de passe oublié »).",
+  "google-suspendu": "Ce compte est suspendu. Contactez le support Kaabo.",
 };
 
 export function AuthErrorBanner({ code }: { code?: string }) {

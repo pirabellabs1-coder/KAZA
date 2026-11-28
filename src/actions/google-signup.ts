@@ -34,6 +34,7 @@ export async function completeGoogleSignup(
   }
 
   const meta = {
+    provider: "google",
     role: role as SignupRole,
     first_name: user.user_metadata.first_name ?? "",
     last_name: user.user_metadata.last_name ?? "",

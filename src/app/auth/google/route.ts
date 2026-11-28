@@ -4,16 +4,16 @@ import { buildGoogleAuthorizeUrl, isGoogleAuthEnabled, OAUTH_COOKIE } from "@/li
 
 export const dynamic = "force-dynamic";
 
-/** Départ « Continuer avec Google » : redirection vers Google via Cognito. */
+/** Départ « Continuer avec Google » : redirection directe vers Google. */
 export async function GET(req: Request): Promise<Response> {
   const origin = new URL(req.url).origin;
   if (!isGoogleAuthEnabled()) {
     return NextResponse.redirect(new URL("/login?erreur=google-indisponible", origin));
   }
-  const { url, state, verifier } = buildGoogleAuthorizeUrl();
+  const { url, state, verifier, nonce } = buildGoogleAuthorizeUrl();
   const res = NextResponse.redirect(url);
-  // state + vérificateur PKCE, contrôlés au retour (anti-CSRF / interception).
-  res.cookies.set(OAUTH_COOKIE, JSON.stringify({ state, verifier }), {
+  // state + vérificateur PKCE + nonce, contrôlés au retour (CSRF, rejeu).
+  res.cookies.set(OAUTH_COOKIE, JSON.stringify({ state, verifier, nonce }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

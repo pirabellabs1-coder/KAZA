@@ -5,6 +5,7 @@ import {
   AdminDeleteUserCommand,
   AdminDisableUserCommand,
   AdminEnableUserCommand,
+  AdminGetUserCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
   AdminUserGlobalSignOutCommand,
@@ -21,6 +22,7 @@ import {
 } from "@aws-sdk/client-cognito-identity-provider";
 import { CognitoJwtVerifier } from "aws-jwt-verify";
 import QRCode from "qrcode";
+import { createHmac, randomBytes } from "node:crypto";
 
 import { getPool } from "@/lib/db/pool";
 
@@ -265,10 +267,43 @@ export class CognitoAuth {
     }
   }
 
-  /** Ouvre la session avec des jetons obtenus hors mot de passe (connexion Google). */
-  establishSession(tokens: { IdToken: string; AccessToken: string; RefreshToken?: string; ExpiresIn: number }) {
-    this.pendingMfa = undefined;
-    this.remember(tokens);
+  /**
+   * Ouvre une session pour un utilisateur dont l'identité vient d'être
+   * vérifiée par Google (authentification personnalisée Cognito : preuve HMAC
+   * contrôlée par la Lambda « google-link »). Le mot de passe éventuel du
+   * compte n'est ni lu ni modifié.
+   */
+  async signInWithGoogleProof(userId: string): Promise<{ ok: boolean; error?: string }> {
+    const secret = process.env.GOOGLE_LINK_SECRET;
+    if (!secret) return { ok: false, error: "GOOGLE_LINK_SECRET manquant" };
+    try {
+      const start = await cognito().send(
+        new InitiateAuthCommand({
+          ClientId: clientId(),
+          AuthFlow: "CUSTOM_AUTH",
+          AuthParameters: { USERNAME: userId },
+        }),
+      );
+      if (start.ChallengeName !== "CUSTOM_CHALLENGE" || !start.Session) {
+        return { ok: false, error: "Défi inattendu" };
+      }
+      const ts = Math.floor(Date.now() / 1000).toString();
+      const mac = createHmac("sha256", secret).update(`${userId}.${ts}`).digest("hex");
+      const done = await cognito().send(
+        new RespondToAuthChallengeCommand({
+          ClientId: clientId(),
+          ChallengeName: "CUSTOM_CHALLENGE",
+          Session: start.Session,
+          ChallengeResponses: { USERNAME: userId, ANSWER: `${ts}.${mac}` },
+        }),
+      );
+      if (!done.AuthenticationResult) return { ok: false, error: "Session non émise" };
+      this.pendingMfa = undefined;
+      this.remember(done.AuthenticationResult);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: toAuthError(err).message };
+    }
   }
 
   /** Rafraîchit les jetons via le refresh token. Renvoie false si impossible. */
@@ -725,6 +760,52 @@ export const cognitoAdmin = {
     } catch (err) {
       return { data: { user: null }, error: toAuthError(err) };
     }
+  },
+
+  /**
+   * Compte Cognito pour une première connexion Google (aucun compte Kaabo
+   * existant) : e-mail vérifié par Google, mot de passe aléatoire jamais
+   * communiqué. Renvoie l'identifiant (sub). Idempotent : si l'utilisateur
+   * Cognito existe déjà (inscription Google interrompue), renvoie son sub.
+   */
+  async createGoogleUser(p: { email: string; firstName: string; lastName: string }): Promise<string | null> {
+    const email = p.email.trim().toLowerCase();
+    const attrs = [
+      { Name: "email", Value: email },
+      { Name: "email_verified", Value: "true" },
+    ];
+    if (p.firstName) attrs.push({ Name: "given_name", Value: p.firstName });
+    if (p.lastName) attrs.push({ Name: "family_name", Value: p.lastName });
+    try {
+      const res = await cognito().send(
+        new AdminCreateUserCommand({ UserPoolId: poolId(), Username: email, UserAttributes: attrs, MessageAction: "SUPPRESS" }),
+      );
+      const sub = res.User?.Attributes?.find((a) => a.Name === "sub")?.Value ?? res.User?.Username;
+      if (!sub) return null;
+      await cognito().send(
+        new AdminSetUserPasswordCommand({
+          UserPoolId: poolId(),
+          Username: sub,
+          Password: `${randomBytes(24).toString("base64url")}!aA1`,
+          Permanent: true,
+        }),
+      );
+      return sub;
+    } catch (err) {
+      if ((err as { name?: string }).name === "UsernameExistsException") {
+        const existing = await cognito().send(new AdminGetUserCommand({ UserPoolId: poolId(), Username: email }));
+        return existing.UserAttributes?.find((a) => a.Name === "sub")?.Value ?? null;
+      }
+      console.error("[auth] création compte Google:", (err as Error).message);
+      return null;
+    }
+  },
+
+  /** Révoque toutes les sessions ouvertes d'un utilisateur (refresh tokens). */
+  async globalSignOut(id: string) {
+    await cognito()
+      .send(new AdminUserGlobalSignOutCommand({ UserPoolId: poolId(), Username: id }))
+      .catch(() => {});
   },
 
   async deleteUser(id: string) {
