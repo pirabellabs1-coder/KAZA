@@ -218,7 +218,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const job = JOBS.find((j) => j.slug === slug);
-  if (!job) return { title: "Poste introuvable | Kaabo" };
+  if (!job || !(await isPublished(slug))) {
+    return { title: "Poste introuvable", robots: { index: false } };
+  }
   return {
     title: `${job.title} — Carrières Kaabo`,
     description: job.summary,

@@ -479,7 +479,7 @@ export default async function SearchPage({
           <div className="max-w-4xl">
             <Badge className="mb-4 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur">
               <Sparkles className="mr-1.5 size-3.5 text-kaza-green" />
-              Kaabo Search — la plus large couverture en Afrique de l&apos;Ouest
+              Recherche Kaabo — annonces contrôlées avant publication
             </Badge>
             <h1 className="font-heading text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl">
               Trouvez votre prochain{" "}
@@ -492,17 +492,16 @@ export default async function SearchPage({
                 <>
                   <span className="font-bold text-white">
                     {geoStats.total.toLocaleString("fr-FR")} bien
-                    {geoStats.total > 1 ? "s" : ""} vérifié
+                    {geoStats.total > 1 ? "s" : ""} disponible
                     {geoStats.total > 1 ? "s" : ""}
                   </span>{" "}
-                  en Afrique de l&apos;Ouest. Propriétaires de confiance,
-                  paiement sécurisé, contrats juridiques.
+                  au Bénin. Chaque annonce est relue par notre équipe avant
+                  sa mise en ligne.
                 </>
               ) : (
                 <>
-                  La première plateforme immobilière d&apos;Afrique de
-                  l&apos;Ouest. Propriétaires de confiance, paiement sécurisé,
-                  contrats juridiques.
+                  Kaabo démarre au Bénin : les premières annonces arrivent.
+                  Chaque annonce est relue par notre équipe avant sa mise en ligne.
                 </>
               )}
             </p>
@@ -906,6 +905,7 @@ export default async function SearchPage({
                                     type="checkbox"
                                     name="neighborhood"
                                     value={n.slug}
+                                    defaultChecked={asList(params.neighborhood).includes(n.slug)}
                                     className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                                   />
                                   <span className="text-sm text-foreground">
@@ -917,25 +917,6 @@ export default async function SearchPage({
                           </div>
                         </div>
                       )}
-
-                      {/* Distance du centre */}
-                      <label className="block pt-2">
-                        <span className="mb-1 flex items-center justify-between text-xs font-medium">
-                          <span className="text-muted-foreground">
-                            Distance du centre
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            10 km
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="50"
-                          defaultValue="10"
-                          className="w-full accent-kaza-blue"
-                        />
-                      </label>
                     </div>
                   </FilterSection>
 
