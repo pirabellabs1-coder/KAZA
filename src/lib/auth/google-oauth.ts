@@ -25,7 +25,8 @@ export function isGoogleAuthEnabled(): boolean {
   );
 }
 
-function siteUrl(): string {
+/** Origine publique du site (derrière Caddy, req.url porte l'adresse interne 0.0.0.0:3000). */
+export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3001").replace(/\/+$/, "");
 }
 

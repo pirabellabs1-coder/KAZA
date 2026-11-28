@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { GoogleLink } from "@/components/auth/google-link";
 import { PhoneInput } from "@/components/shared/phone-input";
 import { cn } from "@/lib/utils";
 import { signupSchema, type SignupFormData } from "@/validators/auth";
@@ -24,7 +25,7 @@ import { ROLE_LIST, ROLE_META, type RoleValue } from "./roles";
 
 type Step = "role" | "form" | "code";
 
-export function SignupForm() {
+export function SignupForm({ googleEnabled = false }: { googleEnabled?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -327,6 +328,13 @@ export function SignupForm() {
             Changer
           </button>
         </div>
+      )}
+
+      {googleEnabled && selectedRole && (
+        <GoogleLink
+          href={`/auth/google?role=${encodeURIComponent(selectedRole)}`}
+          label="S'inscrire avec Google"
+        />
       )}
 
       {errors.role && (

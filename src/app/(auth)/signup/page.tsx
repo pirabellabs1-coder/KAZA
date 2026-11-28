@@ -2,9 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { GoogleButton } from "@/components/auth/google-button";
+import { isGoogleAuthEnabled } from "@/lib/auth/google-oauth";
 
 import { SignupForm } from "./signup-form";
+
+// Rendu à la demande : l'activation de Google est lue à l'exécution
+// (variables SSM), pas au build.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Inscription",
@@ -13,9 +17,8 @@ export const metadata: Metadata = {
 export default function SignupPage() {
   return (
     <div className="space-y-6">
-      <GoogleButton label="S'inscrire avec Google" />
       <Suspense fallback={null}>
-        <SignupForm />
+        <SignupForm googleEnabled={isGoogleAuthEnabled()} />
       </Suspense>
 
       <p className="text-center text-sm text-muted-foreground">
