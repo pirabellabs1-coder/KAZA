@@ -64,3 +64,6 @@ build-err.log
 
 # Artefacts de déploiement local
 .deploy-tmp/
+
+# Saisie locale de secrets (jamais versionnée)
+*.local.txt

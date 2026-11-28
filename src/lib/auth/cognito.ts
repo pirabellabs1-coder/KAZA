@@ -265,6 +265,12 @@ export class CognitoAuth {
     }
   }
 
+  /** Ouvre la session avec des jetons obtenus hors mot de passe (connexion Google). */
+  establishSession(tokens: { IdToken: string; AccessToken: string; RefreshToken?: string; ExpiresIn: number }) {
+    this.pendingMfa = undefined;
+    this.remember(tokens);
+  }
+
   /** Rafraîchit les jetons via le refresh token. Renvoie false si impossible. */
   async refresh(): Promise<boolean> {
     const refresh = this.cookies.get(COOKIE_REFRESH);

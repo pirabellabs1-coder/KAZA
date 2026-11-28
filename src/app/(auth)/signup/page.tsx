@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { GoogleButton } from "@/components/auth/google-button";
+
 import { SignupForm } from "./signup-form";
 
 export const metadata: Metadata = {
@@ -11,6 +13,7 @@ export const metadata: Metadata = {
 export default function SignupPage() {
   return (
     <div className="space-y-6">
+      <GoogleButton label="S'inscrire avec Google" />
       <Suspense fallback={null}>
         <SignupForm />
       </Suspense>

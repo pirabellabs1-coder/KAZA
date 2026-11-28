@@ -681,16 +681,41 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
 
               {/* Footer du menu mobile */}
               <div className="space-y-2 border-t bg-muted/30 px-4 py-4">
-                <Button variant="outline" className="w-full" asChild>
-                  <Link href="/login" onClick={() => setIsOpen(false)}>
-                    Connexion
-                  </Link>
-                </Button>
-                <Button className="w-full" asChild>
-                  <Link href="/signup" onClick={() => setIsOpen(false)}>
-                    Créer mon compte
-                  </Link>
-                </Button>
+                {user ? (
+                  <>
+                    <p className="truncate px-1 text-xs text-muted-foreground">
+                      Connecté : {user.firstName} {user.lastName}
+                    </p>
+                    <Button className="w-full" asChild>
+                      <Link href={dashboardHref(user.role)} onClick={() => setIsOpen(false)}>
+                        Mon espace
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => {
+                        setIsOpen(false);
+                        void handleLogout();
+                      }}
+                    >
+                      Se déconnecter
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="outline" className="w-full" asChild>
+                      <Link href="/login" onClick={() => setIsOpen(false)}>
+                        Connexion
+                      </Link>
+                    </Button>
+                    <Button className="w-full" asChild>
+                      <Link href="/signup" onClick={() => setIsOpen(false)}>
+                        Créer mon compte
+                      </Link>
+                    </Button>
+                  </>
+                )}
                 <div className="flex items-center justify-center gap-2 pt-2 text-[10px] text-muted-foreground">
                   <CountryFlag code="BJ" className="h-3 w-4" />
                   Made in Bénin · FR

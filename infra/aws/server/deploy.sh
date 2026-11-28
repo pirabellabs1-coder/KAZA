@@ -20,7 +20,7 @@ aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX" --with-decryp
   --query 'Parameters[].[Name,Value]' --output text |
   while IFS=$'\t' read -r name value; do
     key="${name##*/}"
-    case "$key" in DB_PASSWORD|INSTANCE_ID|ECR_URI) continue ;; esac
+    case "$key" in DB_PASSWORD|INSTANCE_ID|ECR_URI|GOOGLE_CLIENT_SECRET) continue ;; esac
     # Valeur entre apostrophes : littérale pour Docker Compose (pas
     # d'interpolation de « $ »). Une apostrophe dans un secret est refusée.
     case "$value" in *\'*) echo "Valeur invalide pour $key (apostrophe)" >&2; exit 1 ;; esac

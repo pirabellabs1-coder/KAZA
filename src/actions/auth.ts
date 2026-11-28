@@ -12,6 +12,7 @@ import { buildEmail } from "@/lib/notifications/email-template";
 import { createEmailOtp, verifyEmailOtp, type OtpPurpose } from "@/lib/auth/otp";
 import { track } from "@/lib/analytics/track";
 import { DEMO_SESSION_COOKIE } from "@/lib/auth/demo-session";
+import { ROLE_LANDING as ROLE_LANDING_SHARED } from "@/lib/auth/landing";
 import { signupSchema, type LoginFormData, type SignupFormData } from "@/validators/auth";
 
 type AuthResult = {
@@ -60,15 +61,7 @@ const ROLE_LABELS: Record<AuthRole, string> = {
   ADMIN: "Administrateur",
 };
 
-const ROLE_LANDING: Record<AuthRole, string> = {
-  OWNER: "/owner/properties",
-  TENANT: "/tenant/saved",
-  STUDENT: "/student/colocations",
-  AGENCY: "/agency",
-  BUYER: "/buyer",
-  DEVELOPER: "/developers",
-  ADMIN: "/admin",
-};
+const ROLE_LANDING: Record<AuthRole, string> = ROLE_LANDING_SHARED as Record<AuthRole, string>;
 
 function adminClient(): SupabaseClient {
   return createAdminClient() as unknown as SupabaseClient;

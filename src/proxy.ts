@@ -236,16 +236,14 @@ export async function proxy(request: NextRequest) {
   // ---------------------------------------------------------------------------
   // 4. Contrôle de rôle si la route est rattachée à une règle.
   // ---------------------------------------------------------------------------
+  // Profil Kaabo requis : un compte Google neuf doit d'abord choisir son profil.
+  const role = await resolveUserRole(user.id, user.user_metadata?.role);
+  if (!role) {
+    return redirect(new URL("/auth/choose-role", request.url));
+  }
+
   const allowedRoles = matchedRule(pathname);
   if (allowedRoles) {
-    const role = await resolveUserRole(user.id, user.user_metadata?.role);
-
-    if (!role) {
-      const url = new URL("/dashboard", request.url);
-      url.searchParams.set("erreur", "Profil incomplet : rôle utilisateur introuvable.");
-      return redirect(url);
-    }
-
     if (!allowedRoles.includes(role)) {
       const url = new URL("/dashboard", request.url);
       url.searchParams.set(
