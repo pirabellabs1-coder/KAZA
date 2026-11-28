@@ -852,7 +852,8 @@ function KpiCard({
   const range = max - min || 1;
   const pts = sparkData
     .map((v, i) => {
-      const x = (i / (sparkData.length - 1)) * w;
+      // Un seul point : on le centre (évite une division par zéro).
+      const x = sparkData.length > 1 ? (i / (sparkData.length - 1)) * w : w / 2;
       const y = h - ((v - min) / range) * (h - 4) - 2;
       return `${x},${y}`;
     })

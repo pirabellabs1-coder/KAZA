@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,6 +66,7 @@ export function AdminHeader({
           className="w-[260px] p-0"
           showCloseButton={false}
         >
+          <SheetTitle className="sr-only">Menu d'administration</SheetTitle>
           <AdminSidebar user={user} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>

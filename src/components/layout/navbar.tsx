@@ -43,7 +43,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CountryFlag } from "@/components/shared/country-flag";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn, getInitials } from "@/lib/utils";
 import { logout } from "@/actions/auth";
 
@@ -556,6 +556,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
             side="right"
             className="w-[88vw] max-w-sm overflow-y-auto p-0"
           >
+            <SheetTitle className="sr-only">Menu principal</SheetTitle>
             <div className="flex h-full flex-col">
               {/* Header */}
               <div className="border-b bg-gradient-to-br from-kaza-navy to-[#0F2A40] px-5 py-6 text-white">
