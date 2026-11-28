@@ -225,6 +225,8 @@ if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
   aws iam create-instance-profile --instance-profile-name "$ROLE" >/dev/null
   aws iam add-role-to-instance-profile --instance-profile-name "$ROLE" --role-name "$ROLE"
 fi
+# Sauvegarde nocturne : instantanés manuels « kaza-auto-* » uniquement.
+aws iam put-role-policy --role-name "$ROLE" --policy-name ${APP}-db-snapshots \n  --policy-document "file://$(dirname "$0")/iam-db-snapshots.json"
 aws iam put-role-policy --role-name "$ROLE" --policy-name ${APP}-app --policy-document "$(cat <<JSON
 {
   "Version": "2012-10-17",

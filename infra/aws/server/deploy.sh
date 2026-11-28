@@ -77,6 +77,8 @@ SHELL=/bin/bash
 0 2 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/end-leases',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'end-leases',r.status))" >> /var/log/kaza-cron.log 2>&1
 30 2 * * * root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/release-escrow',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'release-escrow',r.status))" >> /var/log/kaza-cron.log 2>&1
 0 6 1 * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/roommate-rent',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'roommate-rent',r.status))" >> /var/log/kaza-cron.log 2>&1
+# Sauvegarde de la base : instantané chaque nuit à 1 h UTC, 7 jours conservés.
+0 1 * * *  root bash /opt/kaza/backup-snapshot.sh >> /var/log/kaza-backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/kaza
 

@@ -10,6 +10,7 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
+import { paymentsLive } from "@/lib/payments/availability";
 import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
@@ -195,6 +196,7 @@ export async function initiateSubscriptionCheckout(
   plan: string,
   momo: MomoCheckoutFields,
 ): Promise<CheckoutResult> {
+  if (!paymentsLive()) return { success: false, error: "Le paiement en ligne n'est pas encore activé sur Kaabo." };
   const supabase = await getLooseClient();
   const {
     data: { user },

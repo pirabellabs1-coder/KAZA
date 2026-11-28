@@ -92,13 +92,21 @@ export async function applyPaymentStatus(
   }
 
   const now = new Date().toISOString();
-  await admin
+  // Transition atomique : la mise à jour ne passe que si le paiement n'est
+  // pas déjà dans un état final. Si deux notifications arrivent en même
+  // temps, une seule obtient la ligne ; l'autre ne déclenche rien.
+  const { data: moved } = await admin
     .from("payments")
     .update({
       status: newStatus,
       payment_date: newStatus === "COMPLETED" ? now : null,
     })
-    .eq("id", payment.id);
+    .eq("id", payment.id)
+    .in("status", ["PENDING", "PROCESSING"])
+    .select("id");
+  if (!moved || (moved as unknown[]).length === 0) {
+    return { changed: false, newStatus };
+  }
 
   if (newStatus === "COMPLETED") {
     await fulfillCompletedPayment(admin, payment, metadata);

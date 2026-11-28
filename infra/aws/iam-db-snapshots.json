@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreateNightlySnapshot",
+      "Effect": "Allow",
+      "Action": ["rds:CreateDBSnapshot", "rds:AddTagsToResource"],
+      "Resource": [
+        "arn:aws:rds:eu-north-1:144115242691:db:kaza-db",
+        "arn:aws:rds:eu-north-1:144115242691:snapshot:kaza-auto-*"
+      ]
+    },
+    {
+      "Sid": "DeleteOnlyNightlySnapshots",
+      "Effect": "Allow",
+      "Action": "rds:DeleteDBSnapshot",
+      "Resource": "arn:aws:rds:eu-north-1:144115242691:snapshot:kaza-auto-*"
+    },
+    {
+      "Sid": "ListSnapshots",
+      "Effect": "Allow",
+      "Action": "rds:DescribeDBSnapshots",
+      "Resource": "*"
+    }
+  ]
+}

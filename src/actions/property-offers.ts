@@ -16,6 +16,7 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { escrowLive } from "@/lib/payments/availability";
 import type { SupabaseClient } from "@/lib/db/types";
 
 import { randomUUID } from "node:crypto";
@@ -369,6 +370,7 @@ export async function initiateOfferDepositPayment(
   reference?: string;
   error?: string;
 }> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   if (!offerId) return { success: false, error: "Offre introuvable." };
   if (!momo?.phone?.trim() || !momo?.network) {
     return { success: false, error: "Opérateur et numéro Mobile Money requis." };

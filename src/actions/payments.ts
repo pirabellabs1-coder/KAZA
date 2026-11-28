@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { escrowLive } from "@/lib/payments/availability";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 import { createPayment, getPaymentStatus } from "@/lib/payments";
@@ -58,6 +59,9 @@ export interface InitiateRentPaymentResult {
 export async function initiateRentPayment(
   input: InitiateRentPaymentInput
 ): Promise<InitiateRentPaymentResult> {
+  // Loyer = fonds encaissés pour le compte du propriétaire : hors périmètre
+  // tant que le séquestre n'est pas validé (ESCROW_ENABLED).
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   const supabase = await createClient();
 
   const {
@@ -320,6 +324,7 @@ export async function getMyWalletBalance(): Promise<{
 export async function payRentFromWallet(
   input: { rentalId: string; promoCode?: string },
 ): Promise<InitiateRentPaymentResult> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   const supabase = await createClient();
   const {
     data: { user },
