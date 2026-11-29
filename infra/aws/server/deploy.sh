@@ -75,13 +75,16 @@ docker image prune -af --filter "until=168h" >/dev/null || true
 # 4. Tâches planifiées : appel local direct au conteneur (hors Caddy, qui
 #    bloque /api/cron/* depuis Internet). Le secret reste dans l'environnement
 #    du conteneur, il n'est écrit nulle part ailleurs.
+# « docker exec » direct sur le conteneur : « docker compose exec » exige la
+# variable KAZA_IMAGE, absente de l'environnement de cron (les tâches
+# échouaient toutes en silence).
 cat > /etc/cron.d/kaza <<'CRON'
 SHELL=/bin/bash
-0 2 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/end-leases',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'end-leases',r.status))" >> /var/log/kaza-cron.log 2>&1
-30 2 * * * root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/release-escrow',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'release-escrow',r.status))" >> /var/log/kaza-cron.log 2>&1
-0 6 1 * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/roommate-rent',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'roommate-rent',r.status))" >> /var/log/kaza-cron.log 2>&1
-0 7 * * *  root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/listing-freshness',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-freshness',r.status))" >> /var/log/kaza-cron.log 2>&1
-*/15 * * * * root docker compose -f /opt/kaza/docker-compose.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/cron/listing-enrich',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-enrich',r.status))" >> /var/log/kaza-cron.log 2>&1
+0 2 * * *  root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/end-leases',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'end-leases',r.status))" >> /var/log/kaza-cron.log 2>&1
+30 2 * * * root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/release-escrow',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'release-escrow',r.status))" >> /var/log/kaza-cron.log 2>&1
+0 6 1 * *  root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/roommate-rent',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'roommate-rent',r.status))" >> /var/log/kaza-cron.log 2>&1
+0 7 * * *  root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/listing-freshness',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-freshness',r.status))" >> /var/log/kaza-cron.log 2>&1
+*/15 * * * * root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/listing-enrich',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-enrich',r.status))" >> /var/log/kaza-cron.log 2>&1
 # Sauvegarde de la base : instantané chaque nuit à 1 h UTC, 7 jours conservés.
 0 1 * * *  root bash /opt/kaza/backup-snapshot.sh >> /var/log/kaza-backup.log 2>&1
 CRON
