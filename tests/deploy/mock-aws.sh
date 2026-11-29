@@ -52,7 +52,7 @@ case "$1 $2" in
     if [ "${MOCK_SSM_FAIL_ON:-0}" = "$n" ]; then
       echo Failed > "$D/ssm-$n.status"
     else
-      python -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["commands"]))' "$D/ssm-$n.json" \
+      python -c 'import json,sys; print("\n".join(json.load(sys.stdin)["commands"]))' < "$D/ssm-$n.json" \
         | sed -e "s#/opt/kaza#$D/srv/opt/kaza#g" -e "s#/tmp/#$D/srv/tmp/#g" \
               -e "s#bash $D/srv/opt/kaza/deploy.sh#bash $D/fake-deploy.sh#g" \
               -e "s#bash $D/srv/tmp/build-on-host.sh#bash $D/fake-build.sh#g" > "$D/ssm-$n.sh"
@@ -63,6 +63,7 @@ EOF
 [ "\${MOCK_BUILD_NOIMAGE:-0}" = 1 ] || touch "$D/images/kaza-web:\$TAG"
 echo "build \$TAG" >> "$D/built"
 EOF
+      [ -s "$D/ssm-$n.sh" ] || { echo "mock : commande SSM vide" >&2; exit 3; }
       if bash "$D/ssm-$n.sh" > "$D/ssm-$n.out" 2>&1; then echo Success > "$D/ssm-$n.status"; else echo Failed > "$D/ssm-$n.status"; fi
     fi
     echo "cmd-$n" ;;
