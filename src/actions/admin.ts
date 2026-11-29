@@ -169,12 +169,32 @@ export async function approveProperty(
   // Publie RÉELLEMENT l'annonce (statut AVAILABLE) — sans ça l'annonce
   // restait en attente malgré l'« approbation ».
   const adminDb = createAdminClient() as unknown as SupabaseClient;
-  const { error: statusErr } = await adminDb
+  const { data: approvedRows, error: statusErr } = await adminDb
     .from("properties")
     .update({ status: "AVAILABLE", approved_at: new Date().toISOString() })
-    .eq("id", input.propertyId);
+    .eq("id", input.propertyId)
+    .select("owner_id, title");
   if (statusErr) {
     return { success: false, error: "Impossible de publier l'annonce." };
+  }
+
+  // Points Kaabo (+250) : une seule fois par annonce, à sa première validation.
+  const approved = (approvedRows as { owner_id: string; title: string | null }[] | null)?.[0];
+  if (approved?.owner_id) {
+    const { count } = await adminDb
+      .from("kaza_points_transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "PROPERTY_LISTED")
+      .contains("metadata", { property_id: input.propertyId });
+    if (!count) {
+      await awardPoints(
+        approved.owner_id,
+        "PROPERTY_LISTED",
+        `Annonce publiée — ${approved.title ?? input.propertyTitle}`,
+        250,
+        { property_id: input.propertyId },
+      );
+    }
   }
 
   const subject = `Annonce publiée : ${input.propertyTitle}`;

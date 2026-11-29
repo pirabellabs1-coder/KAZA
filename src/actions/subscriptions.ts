@@ -85,6 +85,13 @@ export async function subscribeToPlan(
   const periodLabel = `${now.toLocaleDateString("fr-FR")} → ${periodEnd.toLocaleDateString("fr-FR")}`;
   const isWalletPayment = paymentMethod === "wallet";
 
+  // Un plan payant ne s'active que par débit du solde Kaabo. Les autres
+  // moyens passent par un paiement confirmé par le prestataire (webhook) et
+  // ne doivent jamais créer d'abonnement actif ici sans encaissement.
+  if (priceFcfa > 0 && !isWalletPayment) {
+    return { success: false, error: "INTERNAL" };
+  }
+
   // 2) Si paiement au solde Kaabo et plan payant : DÉBITE D'ABORD, de façon
   //    atomique (verrou + vérif gel/solde côté RPC SECURITY DEFINER). Sans débit
   //    réussi, on ne crée jamais la souscription → plus d'abonnement gratuit.

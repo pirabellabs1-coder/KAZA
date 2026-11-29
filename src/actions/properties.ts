@@ -14,7 +14,6 @@ import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
 import { track } from "@/lib/analytics/track";
-import { awardPoints } from "@/lib/points/award";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 import { getActiveSubscription } from "@/lib/queries/subscriptions";
 import { getPlanQuotas } from "@/lib/subscriptions/quotas";
@@ -247,14 +246,9 @@ export async function createProperty(
     metadata: { property_id: data.id },
   });
 
-  // Points Kaabo : annonce publiée (+250).
-  await awardPoints(
-    user.id,
-    "PROPERTY_LISTED",
-    `Annonce publiée — ${parsed.data.title ?? "bien"}`,
-    250,
-    { property_id: data.id },
-  );
+  // Points Kaabo : attribués à la première validation par la modération
+  // (approveProperty), pas à la création — sinon créer puis supprimer des
+  // annonces fabriquerait des points convertibles.
 
   // Webhook : notifie les endpoints abonnés (best-effort, non bloquant).
   await dispatchWebhookEvent("property.created", {

@@ -30,7 +30,7 @@ export interface SubmitSurveyResult {
 // Les réponses sont libres (scale → number, choice/text → string). On
 // valide juste qu'on a un objet sérialisable JSON et au moins une réponse.
 const submitSchema = z.object({
-  surveyId: z.string().uuid("Sondage invalide."),
+  surveyId: z.guid("Sondage invalide."),
   answers: z
     .record(z.string(), z.union([z.string(), z.number()]))
     .refine((v) => Object.keys(v).length > 0, {

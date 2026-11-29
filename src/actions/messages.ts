@@ -33,17 +33,17 @@ async function getLooseClient(): Promise<SupabaseClient> {
 // ---------------------------------------------------------------------------
 
 const sendMessageSchema = z.object({
-  conversationId: z.string().uuid("Identifiant de conversation invalide."),
+  conversationId: z.guid("Identifiant de conversation invalide."),
   content: z
     .string()
     .min(1, "Le message ne peut pas etre vide.")
     .max(2000, "Le message ne peut pas depasser 2000 caracteres."),
-  propertyId: z.string().uuid().optional(),
+  propertyId: z.guid().optional(),
 });
 
 const startConversationSchema = z.object({
-  recipientId: z.string().uuid("Destinataire invalide."),
-  propertyId: z.string().uuid().optional(),
+  recipientId: z.guid("Destinataire invalide."),
+  propertyId: z.guid().optional(),
   content: z
     .string()
     .min(1, "Le message ne peut pas etre vide.")

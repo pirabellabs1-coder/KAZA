@@ -35,12 +35,12 @@ type Decision = "APPROVED" | "REJECTED";
 // il est communiqué à l'utilisateur.
 
 const approveSchema = z.object({
-  id: z.string().uuid("Identifiant de demande invalide."),
+  id: z.guid("Identifiant de demande invalide."),
   note: z.string().trim().max(1000).optional(),
 });
 
 const rejectSchema = z.object({
-  id: z.string().uuid("Identifiant de demande invalide."),
+  id: z.guid("Identifiant de demande invalide."),
   note: z
     .string()
     .trim()

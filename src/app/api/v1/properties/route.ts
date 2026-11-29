@@ -224,7 +224,8 @@ export async function POST(req: NextRequest) {
     square_meters: Number.isFinite(Number(body?.squareMeters))
       ? Number(body.squareMeters)
       : null,
-    status: "AVAILABLE",
+    // Comme toute annonce, elle passe par la modération avant d'être en ligne.
+    status: "PENDING_REVIEW",
   };
 
   const { data: created, error } = await admin

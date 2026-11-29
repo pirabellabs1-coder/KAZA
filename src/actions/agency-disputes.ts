@@ -31,9 +31,9 @@ const disputeSchema = z.object({
     "OTHER",
   ]),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
-  tenantId: z.string().uuid().optional().or(z.literal("")).default(""),
-  rentalId: z.string().uuid().optional().or(z.literal("")).default(""),
-  propertyId: z.string().uuid().optional().or(z.literal("")).default(""),
+  tenantId: z.guid().optional().or(z.literal("")).default(""),
+  rentalId: z.guid().optional().or(z.literal("")).default(""),
+  propertyId: z.guid().optional().or(z.literal("")).default(""),
   amountFcfa: z.number().nonnegative().optional(),
 });
 

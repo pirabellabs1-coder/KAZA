@@ -31,8 +31,8 @@ export async function getUnreadNotificationCount(): Promise<number | null> {
 }
 
 const newMessagesSchema = z.object({
-  otherUserId: z.string().uuid(),
-  propertyId: z.string().uuid().nullable(),
+  otherUserId: z.guid(),
+  propertyId: z.guid().nullable(),
   since: z.string().datetime({ offset: true }),
 });
 

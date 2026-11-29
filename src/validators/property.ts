@@ -408,7 +408,7 @@ export type CreatePropertyFormData = z.infer<typeof createPropertySchema>;
 // ---------------------------------------------------------------------------
 
 export const updatePropertySchema = createPropertySchema.partial().extend({
-  id: z.string().uuid("ID de propriete invalide"),
+  id: z.guid("ID de propriete invalide"),
 });
 
 export type UpdatePropertyFormData = z.infer<typeof updatePropertySchema>;
@@ -445,7 +445,7 @@ export type PropertySearchParams = z.infer<typeof propertySearchSchema>;
 // ---------------------------------------------------------------------------
 
 export const visitRequestSchema = z.object({
-  propertyId: z.string().uuid("ID de propriete invalide"),
+  propertyId: z.guid("ID de propriete invalide"),
   requestedDate: z
     .string()
     .min(1, "La date de visite est requise"),

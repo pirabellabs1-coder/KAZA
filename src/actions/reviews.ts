@@ -31,8 +31,8 @@ async function getLooseClient(): Promise<SupabaseClient> {
 // ---------------------------------------------------------------------------
 
 const createReviewSchema = z.object({
-  targetUserId: z.string().uuid("Utilisateur cible invalide."),
-  rentalId: z.string().uuid("Location invalide."),
+  targetUserId: z.guid("Utilisateur cible invalide."),
+  rentalId: z.guid("Location invalide."),
   rating: z
     .number()
     .int("La note doit etre un entier.")
@@ -237,7 +237,7 @@ export interface SubmitReviewInput {
 }
 
 const submitReviewSchema = z.object({
-  rentalId: z.string().uuid("Location invalide."),
+  rentalId: z.guid("Location invalide."),
   rating: z
     .number()
     .int("La note doit être un entier.")

@@ -33,7 +33,7 @@ const mandateSchema = z.object({
     .optional()
     .default(""),
   ownerPhone: z.string().trim().max(40).optional().default(""),
-  propertyId: z.string().uuid().optional().or(z.literal("")).default(""),
+  propertyId: z.guid().optional().or(z.literal("")).default(""),
   mandateType: z.enum(["GESTION", "LOCATION", "VENTE", "EXCLUSIF"]),
   commissionRate: z
     .number()

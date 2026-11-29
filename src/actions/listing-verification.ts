@@ -15,7 +15,7 @@ import { createAdminClient } from "@/lib/db/admin";
 import { createClient } from "@/lib/db/server";
 import { hasRunningVerification, runListingVerification } from "@/lib/verification/run";
 
-const idSchema = z.string().uuid();
+const idSchema = z.guid();
 
 async function currentRole(): Promise<{ id: string; role: string | null } | null> {
   const db = await createClient();

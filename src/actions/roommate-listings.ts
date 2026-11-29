@@ -146,7 +146,7 @@ export async function createRoommateListing(
 // ---------------------------------------------------------------------------
 
 const visitSchema = z.object({
-  listingId: z.string().uuid(),
+  listingId: z.guid(),
   requestedDate: z.string().optional().default(""),
   requestedTime: z.string().optional().default(""),
   message: z.string().trim().max(1000).optional().default(""),

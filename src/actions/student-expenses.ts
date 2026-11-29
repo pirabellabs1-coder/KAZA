@@ -29,7 +29,7 @@ export interface ActionResult {
 }
 
 const expenseSchema = z.object({
-  groupId: z.string().uuid(),
+  groupId: z.guid(),
   title: z.string().trim().min(2, "Titre requis").max(160),
   category: z.enum([
     "RENT",
@@ -41,7 +41,7 @@ const expenseSchema = z.object({
     "OTHER",
   ]),
   amount: z.number().positive("Montant invalide"),
-  paidBy: z.string().uuid(),
+  paidBy: z.guid(),
   expenseDate: z.string().optional().default(""),
 });
 

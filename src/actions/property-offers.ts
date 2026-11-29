@@ -35,7 +35,7 @@ import type { ActionResult } from "./notifications";
 const RESERVATION_DEPOSIT_RATE = 0.05;
 
 const offerSchema = z.object({
-  propertyId: z.string().uuid("Bien invalide."),
+  propertyId: z.guid("Bien invalide."),
   amount: z
     .number({ message: "Montant requis." })
     .positive("Le montant doit être supérieur à 0.")
@@ -297,6 +297,7 @@ export async function payOfferDepositFromWallet(
   offerId: string,
 ): Promise<ActionResult> {
   if (!offerId) return { success: false, error: "Offre introuvable." };
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   const supabase = await createClient();
   const {
     data: { user },
@@ -471,12 +472,17 @@ export async function markPropertySold(offerId: string): Promise<ActionResult> {
     };
   }
 
-  // Offre → CLOSED.
-  await admin
+  // Offre → CLOSED. Passage d'état conditionnel : seul l'appel qui l'obtient
+  // poursuit (deux clics simultanés ne créditent pas deux fois le vendeur).
+  const { data: closedRows } = await admin
     .from("property_offers")
     .update({ status: "CLOSED", closed_at: new Date().toISOString() })
     .eq("id", offerId)
-    .eq("status", "DEPOSIT_PAID");
+    .eq("status", "DEPOSIT_PAID")
+    .select("id");
+  if (!closedRows || (closedRows as unknown[]).length === 0) {
+    return { success: false, error: "Cette vente a déjà été traitée." };
+  }
 
   // Reversement au vendeur : l'acompte NET (acompte − commission Kaabo) est
   // crédité au wallet du vendeur ; Kaabo conserve la commission. Le solde du
@@ -646,13 +652,17 @@ export async function cancelReservation(
   }
 
   // Offre → CANCELLED (garde d'idempotence).
-  const { error: updErr } = await admin
+  const { data: cancelledRows, error: updErr } = await admin
     .from("property_offers")
     .update({ status: "CANCELLED" })
     .eq("id", offerId)
-    .eq("status", "DEPOSIT_PAID");
+    .eq("status", "DEPOSIT_PAID")
+    .select("id");
   if (updErr) {
     return { success: false, error: "Impossible d'annuler la réservation." };
+  }
+  if (!cancelledRows || (cancelledRows as unknown[]).length === 0) {
+    return { success: false, error: "Cette réservation a déjà été annulée." };
   }
 
   // Remboursement de l'acompte au wallet de l'acheteur (idempotent).

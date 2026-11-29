@@ -32,7 +32,7 @@ async function loose(): Promise<SupabaseClient> {
 }
 
 const applySchema = z.object({
-  propertyId: z.string().uuid(),
+  propertyId: z.guid(),
   message: z.string().trim().max(1000).optional().default(""),
   moveInDate: z.string().optional().default(""),
   monthlyIncome: z.number().nonnegative().optional(),
