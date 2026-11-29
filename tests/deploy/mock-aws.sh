@@ -53,9 +53,10 @@ case "$1 $2" in
       echo Failed > "$D/ssm-$n.status"
     else
       python -c 'import json,sys; print("\n".join(json.load(sys.stdin)["commands"]))' < "$D/ssm-$n.json" \
-        | sed -e "s#/opt/kaza#$D/srv/opt/kaza#g" -e "s#/tmp/#$D/srv/tmp/#g" \
-              -e "s#bash $D/srv/opt/kaza/deploy.sh#bash $D/fake-deploy.sh#g" \
-              -e "s#bash $D/srv/tmp/build-on-host.sh#bash $D/fake-build.sh#g" > "$D/ssm-$n.sh"
+        | sed -e "s#bash /opt/kaza/deploy.sh#bash @@D@@/fake-deploy.sh#g" \
+              -e "s#bash /tmp/build-on-host.sh#bash @@D@@/fake-build.sh#g" \
+              -e "s#/opt/kaza#@@D@@/srv/opt/kaza#g" -e "s#/tmp/#@@D@@/srv/tmp/#g" \
+              -e "s#@@D@@#$D#g" > "$D/ssm-$n.sh"
       cat > "$D/fake-deploy.sh" <<EOF
 echo "deploy \$KAZA_IMAGE" >> "$D/deployed"
 EOF
