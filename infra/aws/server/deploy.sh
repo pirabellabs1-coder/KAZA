@@ -52,12 +52,8 @@ REDIRECT_HOSTS="$(envval REDIRECT_HOSTS)"
   done
 } > Caddyfile
 
-# 2. Migrations
-DATABASE_URL="$(envval DATABASE_URL)"
-DATABASE_URL="${DATABASE_URL}?sslmode=verify-full&sslrootcert=/opt/kaza/rds-ca.pem" \
-  bash ./infra/aws/migrate.sh
-
-# 3. Conteneurs
+# 2. Image : présente (ou récupérée) AVANT toute migration. Sans image, on
+#    s'arrête ici : la base n'est pas migrée pour une version qui ne démarrera pas.
 export KAZA_IMAGE SITE_HOST
 if docker image inspect "$KAZA_IMAGE" >/dev/null 2>&1; then
   echo "Image déjà présente localement : $KAZA_IMAGE"
@@ -65,7 +61,15 @@ else
   ECR_HOST="${KAZA_IMAGE%%/*}"
   aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_HOST" >/dev/null
   docker compose pull app
+  docker image inspect "$KAZA_IMAGE" >/dev/null 2>&1 || { echo "ERREUR : image $KAZA_IMAGE introuvable" >&2; exit 1; }
 fi
+
+# 3. Migrations
+DATABASE_URL="$(envval DATABASE_URL)"
+DATABASE_URL="${DATABASE_URL}?sslmode=verify-full&sslrootcert=/opt/kaza/rds-ca.pem" \
+  bash ./infra/aws/migrate.sh
+
+# 4. Conteneurs
 docker compose up -d --remove-orphans
 # Caddy ne relit pas son fichier tout seul : on recharge la configuration
 # (en-têtes de sécurité, redirections) sans couper les connexions.

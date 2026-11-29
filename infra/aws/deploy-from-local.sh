@@ -12,8 +12,12 @@
 #   AWS_PROFILE=novakou ./infra/aws/deploy-from-local.sh
 #   AWS_PROFILE=novakou ./infra/aws/deploy-from-local.sh --resume <TAG>
 #     Reprend un déploiement interrompu APRÈS la construction de l'image <TAG>
-#     (image déjà présente sur l'EC2) : renvoie le bundle et déploie, sans
-#     reconstruire. Refusé si le code local n'est plus celui de <TAG>.
+#     (image déjà présente sur l'EC2, mode de build EC2) : réutilise le bundle
+#     déjà déposé et vérifié pour <TAG> et déploie, sans reconstruire.
+#     Refusé si le code local n'est plus celui de <TAG>.
+#
+# Pré-requis : aucune modification non commitée dans supabase/ et infra/aws/
+# (le bundle doit correspondre exactement au commit déployé).
 #
 # Fiabilité des transferts (incident du 29/11 : un bundle absent de S3 sans
 # erreur affichée) : chaque envoi est vérifié (présence et taille identique),
@@ -31,6 +35,11 @@ RETRY_DELAY="${RETRY_DELAY:-5}"
 RESUME_TAG=""
 if [ "${1:-}" = "--resume" ]; then
   RESUME_TAG="${2:?Usage : --resume <TAG>}"
+  [[ "$RESUME_TAG" =~ ^[0-9]{14}$ ]] || { echo "ERREUR : TAG invalide (14 chiffres attendus) : $RESUME_TAG" >&2; exit 1; }
+  if [ "${BUILD_MODE:-ec2}" = "codebuild" ]; then
+    echo "ERREUR : --resume ne gère que les images construites sur l'EC2." >&2
+    exit 1
+  fi
 fi
 
 get() { aws ssm get-parameter --name "/kaza/prod/$1" --query Parameter.Value --output text | tr -d '\r'; }
@@ -86,11 +95,16 @@ run_ssm() { # commandes... → attend la fin, affiche la sortie, renvoie le stat
   local params
   params="$(python -c 'import json,sys; print(json.dumps({"commands": sys.argv[1:]}))' "$@")"
   local id
-  id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript     --timeout-seconds 3600 --parameters "$params" --query Command.CommandId --output text | tr -d '\r')"
-  local st
+  id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript     --timeout-seconds 3600 --parameters "$params" --query Command.CommandId --output text | tr -d '\r')" || id=""
+  [ -n "$id" ] || { echo "ERREUR : commande SSM non envoyée." >&2; return 1; }
+  local st n=0
   while :; do
     st="$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null | tr -d '\r' || echo Pending)"
-    case "$st" in Pending|InProgress|Delayed) sleep 15 ;; *) break ;; esac
+    case "$st" in Pending|InProgress|Delayed|"") ;; *) break ;; esac
+    n=$((n + 1))
+    # Environ 1 h 05 au plus (la commande SSM elle-même expire à 1 h).
+    if [ "$n" -gt "${SSM_MAX_POLLS:-260}" ]; then st="TimedOut"; break; fi
+    sleep "${SSM_POLL_DELAY:-15}"
   done
   aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID"     --query '[StandardOutputContent,StandardErrorContent]' --output text | tail -40
   echo "Statut SSM : $st"
@@ -107,16 +121,18 @@ if [ -n "$RESUME_TAG" ]; then
     echo "ERREUR : l'image $TAG a été construite depuis $BUILT_COMMIT, le code local est $COMMIT." >&2
     exit 1
   fi
-  if [ -n "$(git status --porcelain -- supabase/migrations infra/aws)" ]; then
-    echo "ERREUR : modifications locales non commitées dans supabase/migrations ou infra/aws." >&2
-    exit 1
-  fi
+fi
+
+# Le bundle (migrations, seed, scripts serveur) doit correspondre au commit.
+if [ -n "$(git status --porcelain -- supabase infra/aws)" ]; then
+  echo "ERREUR : modifications non commitées dans supabase/ ou infra/aws/ : commitez avant de déployer." >&2
+  exit 1
 fi
 
 # --- 1. Archive du code (déploiement complet seulement) ---------------------
 if [ -z "$RESUME_TAG" ]; then
   echo "==> Archive du code ($TAG, commit $COMMIT)"
-  git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done > "$TMP/files.txt" || true
+  git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done > "$TMP/files.txt"
   tar czf "$TMP/source.tgz" -T "$TMP/files.txt"
   # CodeBuild attend un zip
   (cd "$TMP" && mkdir src && tar xzf source.tgz -C src && cd src && python -c "import shutil; shutil.make_archive('../source', 'zip', '.')")
@@ -127,14 +143,20 @@ if [ -z "$RESUME_TAG" ]; then
 fi
 
 # --- 2. Bundle serveur : envoyé et vérifié AVANT la construction -----------
-echo "==> Bundle serveur"
-mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase"
-cp infra/aws/server/* "$TMP/bundle/"
-cp infra/aws/migrate.sh "$TMP/bundle/infra/aws/"
-cp -r supabase/migrations supabase/seed.sql "$TMP/bundle/supabase/"
-tar czf "$TMP/bundle.tgz" -C "$TMP/bundle" .
-s3_put "$TMP/bundle.tgz" "deploy/bundle-$TAG.tgz"
-BUNDLE_SIZE="$(local_size "$TMP/bundle.tgz")"
+if [ -n "$RESUME_TAG" ] && [ -n "$(s3_size "deploy/bundle-$TAG.tgz")" ]; then
+  # Reprise : on réutilise le bundle déposé et vérifié avec l'image.
+  BUNDLE_SIZE="$(s3_size "deploy/bundle-$TAG.tgz")"
+  echo "==> Bundle existant : deploy/bundle-$TAG.tgz ($BUNDLE_SIZE octets)"
+else
+  echo "==> Bundle serveur"
+  mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase"
+  cp infra/aws/server/* "$TMP/bundle/"
+  cp infra/aws/migrate.sh "$TMP/bundle/infra/aws/"
+  cp -r supabase/migrations supabase/seed.sql "$TMP/bundle/supabase/"
+  tar czf "$TMP/bundle.tgz" -C "$TMP/bundle" .
+  s3_put "$TMP/bundle.tgz" "deploy/bundle-$TAG.tgz"
+  BUNDLE_SIZE="$(local_size "$TMP/bundle.tgz")"
+fi
 
 # --- 3. Construction de l'image ----------------------------------------------
 if [ -n "$RESUME_TAG" ]; then

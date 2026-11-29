@@ -39,9 +39,16 @@ export const LINK_RULES = {
   application: ["PENDING", "ACCEPTED"],
 } as const;
 
-/** Date (AAAA-MM-JJ) avant laquelle une location terminée ne donne plus accès. */
-function completedCutoff(now: Date): string {
-  const d = new Date(now.getTime() - LINK_RULES.rentalCompletedGraceDays * 86_400_000);
+/** Décalage du Bénin (UTC+1, sans heure d'été) : les dates de bail sont locales. */
+const BENIN_OFFSET_MS = 60 * 60 * 1000;
+
+/**
+ * Date (AAAA-MM-JJ, heure du Bénin) en deçà de laquelle une location terminée
+ * ne donne plus accès. Borne incluse : fin de bail il y a exactement 90 jours
+ * → accès encore accordé ce jour-là.
+ */
+export function completedCutoff(now: Date): string {
+  const d = new Date(now.getTime() + BENIN_OFFSET_MS - LINK_RULES.rentalCompletedGraceDays * 86_400_000);
   return d.toISOString().slice(0, 10);
 }
 

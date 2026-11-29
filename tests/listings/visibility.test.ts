@@ -11,7 +11,7 @@ delete process.env.RESEND_API_KEY;
 import { getPool } from "../../src/lib/db/pool";
 import { createAdminClient } from "../../src/lib/db/admin";
 import type { SupabaseClient } from "../../src/lib/db/types";
-import { canViewListing, isPubliclyVisible, relistProperty } from "../../src/lib/listings/visibility";
+import { canViewListing, completedCutoff, isPubliclyVisible, relistProperty } from "../../src/lib/listings/visibility";
 import { completeEndedRentals } from "../../src/lib/rentals/end-leases";
 
 const TAG = "TEST-C0-VISIBILITE";
@@ -161,7 +161,7 @@ describe("droit de consulter la fiche (canViewListing)", () => {
     await pool.query(
       `INSERT INTO rentals (property_id, tenant_id, start_date, end_date, monthly_rent, status)
        VALUES ($1, $2, CURRENT_DATE - 400, $3::date, 1000, $4::rental_status)`,
-      [pid, tenantId, endDaysAgo === null ? null : new Date(Date.now() - endDaysAgo * 86_400_000).toISOString().slice(0, 10), state],
+      [pid, tenantId, endDaysAgo === null ? null : new Date(Date.now() + 3_600_000 - endDaysAgo * 86_400_000).toISOString().slice(0, 10), state],
     );
   };
   const offer = (state: string) => async (pid: string) => {
@@ -181,6 +181,7 @@ describe("droit de consulter la fiche (canViewListing)", () => {
     { link: "location", state: "ACTIVE", expected: true, setup: rental("ACTIVE", null) },
     { link: "location", state: "COMPLETED il y a 10 j", expected: true, setup: rental("COMPLETED", 10) },
     { link: "location", state: "COMPLETED il y a 89 j", expected: true, setup: rental("COMPLETED", 89) },
+    { link: "location", state: "COMPLETED il y a 90 j (borne incluse)", expected: true, setup: rental("COMPLETED", 90) },
     { link: "location", state: "COMPLETED il y a 91 j", expected: false, setup: rental("COMPLETED", 91) },
     { link: "location", state: "COMPLETED sans date de fin", expected: false, setup: rental("COMPLETED", null) },
     { link: "location", state: "CANCELLED", expected: false, setup: rental("CANCELLED", 5) },
@@ -219,6 +220,13 @@ describe("droit de consulter la fiche (canViewListing)", () => {
     const in100Days = new Date(Date.now() + 100 * 86_400_000);
     assert.equal(await canViewListing(await visibility(id), { id: tenantId }), true);
     assert.equal(await canViewListing(await visibility(id), { id: tenantId }, in100Days), false);
+  });
+
+  it("le délai de 90 jours suit l'heure du Bénin (UTC+1)", () => {
+    // 29/11 à 23 h 30 UTC = 30/11 à 0 h 30 au Bénin → borne = 01/09.
+    assert.equal(completedCutoff(new Date("2026-11-29T23:30:00Z")), "2026-09-01");
+    // 29/11 à 22 h 30 UTC = 29/11 à 23 h 30 au Bénin → borne = 31/08.
+    assert.equal(completedCutoff(new Date("2026-11-29T22:30:00Z")), "2026-08-31");
   });
 
   it("isPubliclyVisible suit la même règle que le SQL", () => {
