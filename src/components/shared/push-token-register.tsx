@@ -34,7 +34,16 @@ type BannerPhase = "idle" | "requesting" | "hidden";
 // Lecture ponctuelle de l'etat navigateur ; aucune source a ecouter.
 const noopSubscribe = () => () => {};
 
+/**
+ * Les notifications push ne sont proposées que si le service est réellement
+ * configuré (NEXT_PUBLIC_PUSH_ENABLED=true, avec Firebase Cloud Messaging côté
+ * serveur). Sinon on ne demande rien : pas de promesse d'alertes « en temps
+ * réel » que le site ne pourrait pas tenir.
+ */
+const PUSH_ENABLED = process.env.NEXT_PUBLIC_PUSH_ENABLED === "true";
+
 function getCanAskSnapshot(): boolean {
+  if (!PUSH_ENABLED) return false;
   // Notification n'existe pas en SSR ni sur les vieux navigateurs.
   if (typeof window.Notification === "undefined") return false;
 
