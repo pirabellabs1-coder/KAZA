@@ -161,8 +161,36 @@ interface CookieWrite {
   options?: CookieOptions;
 }
 
+/**
+ * Adresse secrète du portail de connexion administrateur (variable
+ * ADMIN_PORTAL_PATH, ex. « /console-<jeton> »). Sans elle, le portail n'est
+ * servi qu'en développement local.
+ */
+function adminPortalPath(): string | null {
+  const raw = (process.env.ADMIN_PORTAL_PATH ?? "").trim();
+  if (!/^\/console-[A-Za-z0-9_-]{24,}$/.test(raw)) return null;
+  return raw;
+}
+
+function isAdminArea(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // ---------------------------------------------------------------------------
+  // 0. Portail administrateur : seule l'adresse secrète affiche la page de
+  //    connexion ; l'adresse connue (/admin-login) répond « introuvable ».
+  // ---------------------------------------------------------------------------
+  const portal = adminPortalPath();
+  const notFound = () => NextResponse.rewrite(new URL("/__introuvable", request.url));
+  if (portal && pathname === portal) {
+    return NextResponse.rewrite(new URL("/admin-login", request.url));
+  }
+  if (pathname === "/admin-login" || pathname.startsWith("/admin-login/")) {
+    if (portal || process.env.NODE_ENV === "production") return notFound();
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Session Cognito : rafraîchissement transparent.
@@ -222,6 +250,13 @@ export async function proxy(request: NextRequest) {
 
   if (!isProtectedRoute(pathname)) {
     return response;
+  }
+
+  // Espace d'administration : invisible pour tout visiteur qui n'est pas
+  // administrateur (404, pas de redirection qui révélerait son existence).
+  if (isAdminArea(pathname)) {
+    const isAdmin = user ? (await resolveUserRole(user.id, user.user_metadata?.role)) === "ADMIN" : false;
+    if (!isAdmin) return applyWrites(notFound());
   }
 
   // ---------------------------------------------------------------------------

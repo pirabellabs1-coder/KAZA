@@ -467,9 +467,10 @@ export async function loginAsAdmin(
   }
 
   if (role !== "ADMIN") {
-    // Non-admin : on referme immédiatement la session ouverte.
+    // Non-admin : on referme immédiatement la session ouverte, avec le même
+    // message qu'un identifiant erroné (rien ne révèle quels comptes sont admin).
     await supabase.auth.signOut();
-    return { error: "Accès réservé aux administrateurs." };
+    return { error: "Email ou mot de passe incorrect." };
   }
 
   await track({ eventType: "LOGIN" });
@@ -541,7 +542,7 @@ export async function verifyAdminMfaLogin(code: string): Promise<AuthResult> {
   }
   if (role !== "ADMIN") {
     await supabase.auth.signOut();
-    return { error: "Accès réservé aux administrateurs." };
+    return { error: "Code ou identifiants incorrects." };
   }
   return { success: true, redirectTo: "/admin" };
 }

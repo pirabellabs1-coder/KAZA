@@ -54,7 +54,8 @@ const HIDDEN_PREFIXES = [
 export function BottomNav() {
   const pathname = usePathname();
 
-  if (HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  // « /console-… » : adresse secrète du portail administrateur.
+  if (pathname.startsWith("/console-") || HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return null;
   }
 

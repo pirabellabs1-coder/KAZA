@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
@@ -44,12 +44,17 @@ export default async function AdminLayout({
 }) {
   const user = await getCurrentDisplayUser();
 
-  if (!user) {
-    redirect("/login?redirect=/admin");
+  // Double garde (le proxy répond déjà 404) : rien ne révèle l'espace admin.
+  if (!user || user.role !== "ADMIN") {
+    notFound();
   }
 
-  if (user.role !== "ADMIN") {
-    redirect("/dashboard?erreur=Accès+admin+réservé");
+  // Double authentification obligatoire pour l'administration : tant qu'elle
+  // n'est pas activée, l'administrateur est envoyé vers son activation.
+  const supabaseMfa = await createClient();
+  const { data: factors } = await supabaseMfa.auth.mfa.listFactors();
+  if (!factors?.totp?.length) {
+    redirect("/settings/security?admin2fa=1");
   }
 
   const adminDisplay = {
