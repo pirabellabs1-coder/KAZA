@@ -66,7 +66,7 @@ export function AdminHeader({
           className="w-[260px] p-0"
           showCloseButton={false}
         >
-          <SheetTitle className="sr-only">Menu d'administration</SheetTitle>
+          <SheetTitle className="sr-only">Menu d&apos;administration</SheetTitle>
           <AdminSidebar user={user} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>

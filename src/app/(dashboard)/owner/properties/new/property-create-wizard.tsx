@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
+import { LocationPicker } from "@/components/maps/location-picker";
 import { toast } from "@/components/ui/toast-helper";
 import {
   AirVent,
@@ -55,7 +56,6 @@ import {
   Loader2,
   MapPin,
   Maximize2,
-  Navigation,
   Save,
   Shield,
   Sofa,
@@ -1022,14 +1022,11 @@ function Step2Location() {
     setCityMode("list");
     setValue("citySlug", slug, { shouldValidate: true, shouldDirty: true });
     setValue("cityName", "", { shouldValidate: false });
-    const c = getCityBySlug(countryCode, slug);
-    if (c) {
-      // Centre-ville : ce n'est pas la position du logement, seulement un
-      // repère par défaut. Enregistré comme tel (précision « CITY »).
-      setValue("lat", c.lat);
-      setValue("lng", c.lng);
-      setValue("locationAccuracy", "CITY");
-    }
+    // Changer de ville retire le repère : la position d'un logement n'est
+    // jamais déduite du centre-ville, elle est posée sur la carte.
+    setValue("lat", undefined);
+    setValue("lng", undefined);
+    setValue("locationAccuracy", undefined);
   };
 
   const handleNeighborhoodChange = (slug: string) => {
@@ -1045,24 +1042,6 @@ function Step2Location() {
       shouldValidate: true,
       shouldDirty: true,
     });
-  };
-
-  const handleGeolocate = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      toast.error("Géolocalisation non disponible sur votre appareil");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setValue("lat", pos.coords.latitude);
-        setValue("lng", pos.coords.longitude);
-        setValue("locationAccuracy", "GPS");
-        toast.success("Position détectée");
-      },
-      () => {
-        toast.error("Impossible de récupérer votre position");
-      },
-    );
   };
 
   return (
@@ -1245,41 +1224,23 @@ function Step2Location() {
           />
         </div>
 
-        {/* MINI CARTE */}
+        {/* POSITION SUR LA CARTE */}
         <div className="lg:col-span-2">
-          <Label className="text-sm font-semibold">Localisation GPS</Label>
-          <div className="mt-1.5 overflow-hidden rounded-xl border bg-gradient-to-br from-kaza-blue/5 via-muted to-kaza-green/5">
-            <div className="relative h-44 w-full">
-              {/* Grille décorative */}
-              <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(to_right,rgba(0,0,0,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,0,0,0.06)_1px,transparent_1px)] [background-size:24px_24px]" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                {lat && lng ? (
-                  <div className="text-center">
-                    <div className="relative inline-flex">
-                      <span className="absolute -inset-3 animate-ping rounded-full bg-kaza-blue/30" />
-                      <MapPin className="relative size-8 text-kaza-blue drop-shadow" />
-                    </div>
-                    <p className="mt-3 text-sm font-medium text-foreground">
-                      {lat.toFixed(4)}, {lng.toFixed(4)}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Sélectionnez une ville pour pré-remplir la localisation
-                  </p>
-                )}
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleGeolocate}
-                className="absolute bottom-3 right-3 gap-1.5 bg-white"
-              >
-                <Navigation className="size-3.5" />
-                Centrer sur ma position
-              </Button>
-            </div>
+          <Label className="text-sm font-semibold">
+            Position du logement sur la carte{" "}
+            <span className="text-xs font-normal text-muted-foreground">(recommandé)</span>
+          </Label>
+          <div className="mt-1.5">
+            <LocationPicker
+              lat={typeof lat === "number" ? lat : undefined}
+              lng={typeof lng === "number" ? lng : undefined}
+              center={city ? { lat: city.lat, lng: city.lng } : undefined}
+              onChange={(value) => {
+                setValue("lat", value?.lat, { shouldDirty: true });
+                setValue("lng", value?.lng, { shouldDirty: true });
+                setValue("locationAccuracy", value?.accuracy, { shouldDirty: true });
+              }}
+            />
           </div>
         </div>
       </div>

@@ -21,6 +21,7 @@ import {
   Globe2,
   Home as HomeIcon,
   LayoutGrid,
+  Map as MapIcon,
   List,
   MapPin,
   Maximize,
@@ -43,10 +44,13 @@ import {
 import { formatFcfa } from "@/lib/utils";
 import { type PublicProperty } from "@/lib/queries/properties";
 import {
+  searchMapMarkers,
   searchPublicProperties,
   SEARCH_SORTS,
+  type SearchFilters,
   type SearchSort,
 } from "@/lib/queries/property-search";
+import { ListingsMap } from "@/components/maps/listings-map";
 import { SortSelect } from "@/components/search/sort-select";
 import { getGeoStats } from "@/lib/queries/geo-stats";
 import { Button } from "@/components/ui/button";
@@ -147,6 +151,8 @@ interface SearchParams {
   bedrooms?: string;
   sort?: string;
   view?: string;
+  /** Zone visible de la carte : « ouest,sud,est,nord ». */
+  bbox?: string;
   page?: string;
   perPage?: string;
   // équipements (cases à cocher : une ou plusieurs valeurs)
@@ -209,7 +215,18 @@ function toNumber(value: string | undefined): number | undefined {
 const VIEWS = [
   { value: "grid", label: "Grille", icon: LayoutGrid },
   { value: "list", label: "Liste", icon: List },
+  { value: "map", label: "Carte", icon: MapIcon },
 ];
+
+/** « ouest,sud,est,nord » → quatre nombres cohérents, sinon rien. */
+function parseBbox(value: string | undefined): [number, number, number, number] | undefined {
+  if (!value) return undefined;
+  const n = value.split(",").map(Number);
+  if (n.length !== 4 || n.some((x) => !Number.isFinite(x))) return undefined;
+  const [w, s, e, nn] = n;
+  if (w < -180 || e > 180 || s < -90 || nn > 90 || w >= e || s >= nn) return undefined;
+  return [w, s, e, nn];
+}
 
 const POPULAR_SEARCHES = [
   { label: "Studio Cotonou", country: "BJ", city: "cotonou", type: "STUDIO" },
@@ -322,7 +339,8 @@ export default async function SearchPage({
   const params = await searchParams;
   const country = params.country ?? "all";
   const citySlug = params.city ?? "";
-  const view = params.view === "list" ? "list" : "grid";
+  const view = params.view === "list" || params.view === "map" ? params.view : "grid";
+  const bbox = view === "map" ? parseBbox(params.bbox) : undefined;
   const sort = normalizeSort(params.sort);
   const perPage = [24, 48, 96].includes(Number(params.perPage)) ? Number(params.perPage) : 24;
   const page = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
@@ -389,7 +407,7 @@ export default async function SearchPage({
 
   // Tous les filtres affichés sont appliqués en base ; le total est le nombre
   // réel d'annonces correspondantes (pas seulement celles de la page).
-  const result = await searchPublicProperties({
+  const filters: SearchFilters = {
     q: selectedCity ? undefined : params.q,
     city: selectedCity?.name,
     countryCode: selectedCountry?.code,
@@ -406,10 +424,13 @@ export default async function SearchPage({
     withVideo: params.video === "1",
     publishedWithinDays: params.recent === "1" ? 30 : undefined,
     boostedOnly: params.premium === "1",
-    sort,
-    page,
-    perPage,
-  });
+    bbox,
+  };
+  const [result, mapMarkers] = await Promise.all([
+    searchPublicProperties({ ...filters, sort, page, perPage }),
+    // Carte : tous les marqueurs des mêmes filtres (pas seulement la page courante).
+    view === "map" ? searchMapMarkers(filters) : Promise.resolve([]),
+  ]);
   const properties: PublicProperty[] = result.items;
   const totalResults = result.total;
   const pageCount = result.pageCount;
@@ -1136,7 +1157,7 @@ export default async function SearchPage({
                 <SortSelect value={sort} options={SORT_OPTIONS} />
 
                 {/* View switcher */}
-                <div className="hidden items-center gap-1 rounded-lg border border-gray-200 bg-white p-1 sm:flex">
+                <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-1">
                   {VIEWS.map((v) => {
                     const Icon = v.icon;
                     const active = view === v.value;
@@ -1171,12 +1192,16 @@ export default async function SearchPage({
               </div>
             </div>
 
+            {view === "map" && (
+              <ListingsMap markers={mapMarkers} total={totalResults} bbox={bbox} className="mb-6" />
+            )}
+
             {/* Vue conditionnelle */}
             {properties.length === 0 ? (
               <SearchEmptyState filtered={hasFilters} beyondLastPage={totalResults > 0} />
             ) : (
               <>
-                {view === "grid" && (
+                {(view === "grid" || view === "map") && (
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {properties.map((p) => (
                       <PropertyGridCard key={p.id} property={p} />

@@ -15,7 +15,7 @@ import { RatingStars } from "@/components/shared/rating-stars";
 import { PropertyCard } from "@/components/property/property-card";
 import { VirtualTour } from "@/components/property/virtual-tour";
 import { PropertyActions } from "@/components/property/property-actions";
-import { PropertyLocationMap } from "@/components/property/property-location-map";
+import { ListingSurroundings } from "@/components/property/listing-surroundings";
 import { VisitRequestButton } from "@/components/property/visit-request-button";
 import { ApplyButton } from "@/components/property/apply-button";
 import { MakeOfferButton } from "./make-offer-button";
@@ -166,16 +166,16 @@ export default async function PropertyDetailPage({
           {/* Left: Property Info */}
           <div>
             {/* Title & Actions */}
-            <div className="flex items-start justify-between">
-              <div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <h1 className="font-heading text-2xl font-bold sm:text-3xl">
                   {property.title}
                 </h1>
-                <div className="mt-2 flex items-center gap-2 text-muted-foreground">
-                  <MapPin className="size-4" />
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
+                  <MapPin className="size-4 shrink-0" />
                   <span>{property.address}</span>
                   {property.availabilityConfirmedAt && property.status === "AVAILABLE" && (
-                    <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
                       Disponibilité confirmée le{" "}
                       {new Date(property.availabilityConfirmedAt).toLocaleDateString("fr-FR", {
                         day: "numeric",
@@ -283,12 +283,12 @@ export default async function PropertyDetailPage({
               </>
             )}
 
-            {/* Emplacement — carte interactive réelle */}
+            {/* Emplacement et environnement */}
             <div>
               <h2 className="mb-4 text-lg font-semibold">
-                Localisation / Emplacement
+                Emplacement et environnement
               </h2>
-              <PropertyLocationMap address={property.address} />
+              <ListingSurroundings propertyId={property.id} address={property.address} />
               {!property.exactAddress && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   Pour protéger les occupants, seul le quartier est affiché.
