@@ -534,7 +534,9 @@ export default async function SearchPage({
             action="/search"
             className="mt-10 rounded-3xl border border-white/15 bg-white/95 p-3 shadow-2xl backdrop-blur-xl"
           >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.1fr_1fr_1fr_auto]">
+            {/* 6 éléments (5 champs + bouton) : 2 colonnes, puis 3 (2 lignes
+                pleines), puis tout sur une ligne quand la largeur le permet. */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.1fr_1.1fr_1fr_1fr_1fr_auto]">
               {/* Pays */}
               <label className="group flex items-center gap-3 rounded-2xl border border-transparent bg-gray-50 px-4 py-3 transition-colors hover:border-kaza-blue/30 hover:bg-white">
                 <Globe2 className="size-5 shrink-0 text-kaza-blue" />
