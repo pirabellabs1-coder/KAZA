@@ -664,16 +664,18 @@ export default async function AdminFinancePage() {
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
                 TVA déductible
               </p>
-              <p className="mt-1 font-heading text-2xl font-bold text-kaza-navy">
-                {formatFcfa(0)}
+              {/* Les achats de la plateforme ne sont pas enregistrés : aucune
+                  valeur inventée, le montant est indiqué comme non suivi. */}
+              <p className="mt-1 font-heading text-2xl font-bold text-muted-foreground">
+                Non suivie
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Frais opérationnels
+                Les frais de la plateforme ne sont pas encore enregistrés
               </p>
             </div>
             <div className="rounded-xl border border-purple-200 bg-purple-50 p-4">
               <p className="text-xs uppercase tracking-wide text-purple-700">
-                TVA à payer
+                TVA à payer (estimée, hors déductions)
               </p>
               <p className="mt-1 font-heading text-2xl font-bold text-purple-700">
                 {formatFcfa(F.vatIncludedFcfa)}
