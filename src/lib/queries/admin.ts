@@ -3,6 +3,7 @@ import "server-only";
 
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
+import { getPlatformRevenue } from "@/lib/queries/admin-finance";
 
 // =============================================================================
 // Kaabo — Queries Admin (server-side)
@@ -82,7 +83,11 @@ export interface AdminStats {
   totalProperties: number;
   propertiesByStatus: Record<AdminPropertyStatus, number>;
   activeRentals: number;
-  totalRevenue30d: number;
+  /**
+   * Revenu plateforme 30j (commissions + abonnements + boosts, hors recharges).
+   * `null` = non calculable (source illisible) : afficher « — ».
+   */
+  totalRevenue30d: number | null;
   totalVisits30d: number;
   pendingVerifications: number;
 }
@@ -418,7 +423,7 @@ export async function getAdminStats(): Promise<AdminStats> {
     activeRentalsRes,
     pendingVerifRes,
     visits30dRes,
-    payments30dRes,
+    totalRevenue30d,
   ] = await Promise.all([
     supabase.from("users").select("id", { count: "exact", head: true }),
     supabase
@@ -474,19 +479,10 @@ export async function getAdminStats(): Promise<AdminStats> {
       .from("visit_requests")
       .select("id", { count: "exact", head: true })
       .gte("created_at", since),
-    // Pour la somme des paiements complétés sur 30j on a besoin des amounts.
-    supabase
-      .from("payments")
-      .select("amount")
-      .eq("status", "COMPLETED")
-      .gte("created_at", since),
+    // Revenu plateforme 30j (commissions + abonnements + boosts) — les
+    // recharges de portefeuille et les loyers en séquestre n'en font pas partie.
+    getPlatformRevenue(30),
   ]);
-
-  const totalRevenue30d =
-    payments30dRes.data?.reduce(
-      (sum, row) => sum + Number((row as { amount: number }).amount ?? 0),
-      0,
-    ) ?? 0;
 
   return {
     totalUsers: totalUsersRes.count ?? 0,

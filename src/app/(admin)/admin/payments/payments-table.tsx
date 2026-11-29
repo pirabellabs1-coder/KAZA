@@ -41,6 +41,12 @@ export interface PaymentRow {
   amount: number;
   status: PaymentStatus;
   method: PaymentMethod;
+  /** Valeur brute de `payments.purpose` (RENT, WALLET_TOPUP, SUBSCRIPTION…). */
+  purpose: string;
+  purposeLabel: string;
+  /** Part revenue Kaabo ; `null` = pas encore connue (séquestre, vente). */
+  commissionFcfa: number | null;
+  commissionNote: string;
   [key: string]: unknown;
 }
 
@@ -73,17 +79,40 @@ const methodConfig: Record<
   card: { label: "Carte", icon: CreditCard },
 };
 
+// Recharge = argent de l'utilisateur (gris) ; revenu Kaabo (vert) ; flux
+// transitant par le séquestre (bleu).
+function purposeClasses(purpose: string): string {
+  switch (purpose) {
+    case "SUBSCRIPTION":
+    case "BOOST":
+      return "bg-green-50 text-green-700 border-green-200";
+    case "WALLET_TOPUP":
+    case "EXPENSE_SHARE":
+    case "PAYMENT_TEST":
+      return "bg-gray-50 text-gray-700 border-gray-200";
+    default:
+      return "bg-blue-50 text-blue-700 border-blue-200";
+  }
+}
+
 interface PaymentsTableProps {
   rows: PaymentRow[];
 }
 
 export function PaymentsTable({ rows }: PaymentsTableProps) {
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [purposeFilter, setPurposeFilter] = useState<string>("all");
   const [periodFilter, setPeriodFilter] = useState<string>("30d");
   const [detailRow, setDetailRow] = useState<PaymentRow | null>(null);
 
+  // Objets présents dans les données (libellés déjà calculés côté serveur).
+  const purposeOptions = [
+    ...new Map(rows.map((r) => [r.purpose, r.purposeLabel])).entries(),
+  ].map(([value, label]) => ({ value, label }));
+
   const filtered = rows.filter((p) => {
     if (statusFilter !== "all" && p.status !== statusFilter) return false;
+    if (purposeFilter !== "all" && p.purpose !== purposeFilter) return false;
     if (periodFilter === "7d") {
       // eslint-disable-next-line react-hooks/purity -- Server Component rendu une fois par requete / valeur temporelle stable — appel horloge acceptable ici
       const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -100,6 +129,7 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
       "Date",
       "Utilisateur",
       "Email",
+      "Objet",
       "Bien",
       "Montant (FCFA)",
       "Statut",
@@ -114,6 +144,7 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
           new Date(p.date).toLocaleString("fr-FR"),
           p.userName,
           p.userEmail,
+          p.purposeLabel,
           p.propertyTitle,
           String(p.amount),
           statusConfig[p.status].label,
@@ -171,15 +202,32 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
       ),
     },
     {
+      key: "purpose",
+      label: "Objet",
+      sortValue: (row) => row.purposeLabel,
+      render: (row) => (
+        <span
+          className={cn(
+            "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+            purposeClasses(row.purpose),
+          )}
+        >
+          {row.purposeLabel}
+        </span>
+      ),
+    },
+    {
       key: "property",
       label: "Bien",
       sortValue: (row) => row.propertyTitle,
       render: (row) => (
         <div className="flex flex-col">
           <span className="text-sm text-foreground">{row.propertyTitle}</span>
-          <span className="text-xs text-muted-foreground">
-            #{row.propertyId}
-          </span>
+          {row.propertyId && (
+            <span className="text-xs text-muted-foreground">
+              #{row.propertyId}
+            </span>
+          )}
         </div>
       ),
     },
@@ -251,7 +299,7 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
         rows={filtered}
         pageSize={10}
         searchAccessor={(row) =>
-          `${row.id} ${row.userName} ${row.userEmail} ${row.propertyTitle}`
+          `${row.id} ${row.userName} ${row.userEmail} ${row.propertyTitle} ${row.purposeLabel}`
         }
         searchPlaceholder="Rechercher par ID, utilisateur, bien..."
         filters={
@@ -266,6 +314,19 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
                 <SelectItem value="pending">En attente</SelectItem>
                 <SelectItem value="failed">Échec</SelectItem>
                 <SelectItem value="refunded">Remboursé</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={purposeFilter} onValueChange={setPurposeFilter}>
+              <SelectTrigger className="w-[190px]" aria-label="Objet du paiement">
+                <SelectValue placeholder="Objet" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tous les objets</SelectItem>
+                {purposeOptions.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Select value={periodFilter} onValueChange={setPeriodFilter}>
@@ -331,9 +392,15 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
               <div>
                 <dt className="text-xs text-muted-foreground">Bien</dt>
                 <dd className="font-medium">{detailRow.propertyTitle}</dd>
-                <dd className="text-xs text-muted-foreground">
-                  #{detailRow.propertyId}
-                </dd>
+                {detailRow.propertyId && (
+                  <dd className="text-xs text-muted-foreground">
+                    #{detailRow.propertyId}
+                  </dd>
+                )}
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Objet</dt>
+                <dd className="font-medium">{detailRow.purposeLabel}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Méthode</dt>
@@ -356,10 +423,15 @@ export function PaymentsTable({ rows }: PaymentsTableProps) {
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-xs text-muted-foreground">
-                  Commission Kaabo (3%)
+                  Part revenue Kaabo
                 </dt>
                 <dd className="font-medium">
-                  {formatPrice(Math.round(detailRow.amount * 0.03))}
+                  {detailRow.commissionFcfa === null
+                    ? "Non encore prélevée"
+                    : formatPrice(detailRow.commissionFcfa)}
+                </dd>
+                <dd className="text-xs text-muted-foreground">
+                  {detailRow.commissionNote}
                 </dd>
               </div>
             </dl>

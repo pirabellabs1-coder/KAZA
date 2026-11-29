@@ -307,7 +307,9 @@ export default async function AdminDashboardPage() {
               Revenus 30j
             </p>
             <p className="mt-1 font-heading text-3xl font-bold text-kaza-navy">
-              {formatFcfaShort(stats.totalRevenue30d)} FCFA
+              {stats.totalRevenue30d === null
+                ? "—"
+                : `${formatFcfaShort(stats.totalRevenue30d)} FCFA`}
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               {formatNumber(stats.totalVisits30d)} visites demandées
