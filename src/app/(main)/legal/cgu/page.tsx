@@ -7,7 +7,7 @@ import { LegalToc } from "@/components/marketing/legal-toc";
 export const metadata: Metadata = {
   title: "Conditions Générales d'Utilisation — Kaabo",
   description:
-    "Conditions Générales d'Utilisation de la plateforme Kaabo, éditée par PIRABEL LABS SARL — droit béninois, OHADA, paiements, escrow, bail et résolution des litiges.",
+    "Conditions Générales d'Utilisation de la plateforme Kaabo, éditée par PIRABEL LABS SARL — droit béninois, OHADA, paiements, solde Kaabo, bail et résolution des litiges.",
   openGraph: {
     title: "CGU — Kaabo",
     description:
@@ -24,7 +24,7 @@ const sections = [
   { id: "engagements-users", label: "5. Engagements des Utilisateurs" },
   { id: "engagements-kaza", label: "6. Engagements de Kaabo" },
   { id: "moderation", label: "7. Politique de modération" },
-  { id: "paiements", label: "8. Paiements, escrow et commissions" },
+  { id: "paiements", label: "8. Paiements, solde Kaabo et commissions" },
   { id: "bail", label: "9. Bail et obligations" },
   { id: "litiges", label: "10. Litiges et résolution amiable" },
   { id: "pi", label: "11. Propriété intellectuelle" },
@@ -139,9 +139,9 @@ export default function CguPage() {
                 commissions via Mobile Money et carte bancaire (FeexPay).
               </li>
               <li>
-                <strong>Escrow</strong> : mécanisme de séquestre des fonds
-                conservés par un tiers de confiance jusqu&apos;à libération
-                contradictoire entre les parties.
+                <strong>Solde Kaabo</strong> : crédit rechargé par
+                l&apos;Utilisateur (Mobile Money ou carte) et utilisable pour
+                régler les services proposés par Kaabo.
               </li>
               <li>
                 <strong>Contrat numérique</strong> : bail ou convention de
@@ -187,7 +187,7 @@ export default function CguPage() {
               consultation d&apos;annonces immobilières géolocalisées,
               messagerie sécurisée, prise de rendez-vous de visite, signature
               électronique de Contrats numériques, paiement de loyer et de
-              caution via Kaabo Pay, escrow, gestion documentaire et recherche
+              services via Kaabo Pay, gestion documentaire et recherche
               de colocataires pour les Étudiants.
             </p>
             <p className="mt-3 text-muted-foreground">
@@ -235,7 +235,7 @@ export default function CguPage() {
               meilleures conditions de disponibilité, de sécurité et de
               transparence. Kaabo met en œuvre les diligences raisonnables pour
               vérifier l&apos;identité des Utilisateurs, modérer les contenus
-              et sécuriser les flux financiers via Kaabo Pay et l&apos;escrow.
+              et sécuriser les paiements de services via Kaabo Pay.
             </p>
             <p className="mt-3 text-muted-foreground">
               Kaabo agit en qualité d&apos;intermédiaire technique et de tiers
@@ -265,7 +265,7 @@ export default function CguPage() {
 
           <section id="paiements" className="scroll-mt-28">
             <h2 className="font-heading text-2xl font-bold text-kaza-navy">
-              8. Paiements, escrow et commissions
+              8. Paiements, solde Kaabo et commissions
             </h2>
             <p className="mt-3 text-muted-foreground">
               Les paiements sont opérés via le prestataire agréé FeexPay,
@@ -275,16 +275,12 @@ export default function CguPage() {
               tokenisés par le prestataire.
             </p>
             <p className="mt-3 text-muted-foreground">
-              Conformément aux dispositions des{" "}
-              <strong>
-                articles 1984 et suivants du Code civil béninois relatifs au
-                mandat
-              </strong>
-              , les fonds versés au titre d&apos;une caution ou d&apos;un
-              premier loyer sont placés en escrow chez le prestataire de
-              paiement jusqu&apos;à la remise effective des clés et la
-              confirmation par les deux parties, ou jusqu&apos;à résolution
-              d&apos;un éventuel litige.
+              Kaabo n&apos;encaisse pas, à ce jour, de caution ni de loyer
+              pour le compte des parties : aucun service de séquestre
+              n&apos;est proposé. Ces sommes sont réglées directement entre le
+              Locataire et le Propriétaire, de préférence après la visite et la
+              signature du bail. Le solde Kaabo sert uniquement au paiement des
+              services de la plateforme (abonnements, mises en avant, options).
             </p>
             <p className="mt-3 text-muted-foreground">
               <strong>Commissions Kaabo :</strong> entre 3 % et 5 % du loyer

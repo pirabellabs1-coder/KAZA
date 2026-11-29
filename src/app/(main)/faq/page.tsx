@@ -205,7 +205,7 @@ const securityFaq: FaqItem[] = [
   },
   {
     q: "Comment reconnaître une arnaque ?",
-    a: "Méfiez-vous de tout paiement hors plateforme, de prix anormalement bas, de propriétaires pressés. Restez toujours sur Kaabo — votre escrow vous protège.",
+    a: "Méfiez-vous de tout paiement hors plateforme, de prix anormalement bas, de propriétaires pressés. Visitez avant tout versement, signez le bail et gardez vos échanges sur la messagerie Kaabo.",
   },
 ];
 
@@ -473,7 +473,7 @@ export default async function FaqPage({
                     type="search"
                     name="q"
                     defaultValue={query}
-                    placeholder="Rechercher : caution, escrow, vérification…"
+                    placeholder="Rechercher : caution, visite, vérification…"
                     className="h-12 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
                   />
                   <Button

@@ -11,7 +11,7 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { escrowLive } from "@/lib/payments/availability";
+import { paymentsLive } from "@/lib/payments/availability";
 import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
@@ -161,8 +161,10 @@ export async function initiateWalletTopUp(
   amount: number,
   momo: MomoCheckoutFields,
 ): Promise<TopUpResult> {
-  // Recharger un portefeuille = Kaabo détient l'argent d'un tiers.
-  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
+  // Recharge du solde Kaabo (payer ensuite des services Kaabo) : ouverte dès
+  // que les paiements sont actifs. Les paiements versés à des tiers (loyer,
+  // caution, acompte, frais partagés) restent soumis à ESCROW_ENABLED.
+  if (!paymentsLive()) return { success: false, error: "La recharge du solde n'est pas encore disponible." };
   const value = Math.round(Number(amount) || 0);
   if (value < MIN_TOPUP) {
     return {
@@ -239,7 +241,7 @@ export async function initiateWalletTopUp(
 export async function initiateWalletTopUpCard(
   amount: number,
 ): Promise<{ success: boolean; checkoutUrl?: string; error?: string }> {
-  if (!escrowLive()) return { success: false, error: "La recharge du solde n'est pas encore disponible." };
+  if (!paymentsLive()) return { success: false, error: "La recharge du solde n'est pas encore disponible." };
   const value = Math.round(Number(amount) || 0);
   if (value < MIN_TOPUP) {
     return { success: false, error: `Montant minimum : ${MIN_TOPUP.toLocaleString("fr-FR")} FCFA` };

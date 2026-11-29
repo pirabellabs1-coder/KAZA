@@ -40,10 +40,10 @@ const securityPillars = [
   },
   {
     icon: "Wallet",
-    title: "Escrow sécurisé",
+    title: "Paiement après visite",
     description:
-      "Vos fonds (caution, premier loyer) sont bloqués sur un compte séquestre chiffré et libérés uniquement après la remise effective des clés.",
-    metric: "Fonds 100 % protégés",
+      "Visitez, échangez sur la messagerie Kaabo et signez le bail avant tout versement de caution ou de loyer.",
+    metric: "Rien à payer avant la visite",
   },
   {
     icon: "FileSignature",

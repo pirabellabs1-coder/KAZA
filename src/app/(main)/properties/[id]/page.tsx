@@ -474,8 +474,8 @@ export default async function PropertyDetailPage({
                     <p className="pt-1 text-[11px] leading-snug text-muted-foreground">
                       Estimation : le 1<sup>er</sup> loyer et la caution exacte
                       (souvent 3 mois, selon le bail) sont fixés par le bailleur.
-                      La caution est conservée en séquestre et restituée au
-                      locataire en fin de location. La commission Kaabo (2 %) est
+                      La caution est réglée au bailleur et restituée en fin de
+                      location selon le bail. La commission Kaabo (2 %) est
                       prélevée côté propriétaire, jamais sur le locataire.
                     </p>
                   </div>

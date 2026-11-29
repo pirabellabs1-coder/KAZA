@@ -66,7 +66,7 @@ const SPACES: Space[] = [
         step: "02",
         title: "Réservez en sécurité",
         description:
-          "Payez via notre tunnel d'escrow sécurisé. Vos fonds sont protégés jusqu'à l'emménagement.",
+          "Visitez, échangez sur la messagerie Kaabo et signez le bail avant tout versement.",
       },
       {
         step: "03",
@@ -102,7 +102,7 @@ const SPACES: Space[] = [
         step: "03",
         title: "Finalisez l'achat",
         description:
-          "Versez l'acompte sous séquestre et signez les documents en toute sécurité sur la plateforme.",
+          "Échangez avec le vendeur et préparez les documents en toute sécurité sur la plateforme.",
       },
     ],
   },

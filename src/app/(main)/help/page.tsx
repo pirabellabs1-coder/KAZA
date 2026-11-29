@@ -94,7 +94,7 @@ const HELP_CATEGORIES: HelpCategory[] = [
   {
     slug: "paiement",
     title: "Paiements & loyers",
-    description: "Kaabo Pay, Kaabo Wallet, escrow, factures, reçus.",
+    description: "Kaabo Pay, solde Kaabo, factures, reçus.",
     articles: 22,
     icon: CreditCard,
     color: "from-rose-100 to-rose-50",
