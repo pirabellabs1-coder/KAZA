@@ -8,7 +8,7 @@ import { Loader2, LocateFixed, MapPinOff, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-import { createMap, DEFAULT_CENTER } from "./map-core";
+import { createMap, MAP_FILL, DEFAULT_CENTER } from "./map-core";
 
 export type PickedAccuracy = "GPS" | "PIN";
 
@@ -135,7 +135,7 @@ export function LocationPicker({ lat, lng, center, onChange }: Props) {
   return (
     <div>
       <div className="relative h-72 overflow-hidden rounded-xl border bg-[#EEF2F6] sm:h-80">
-        <div ref={containerRef} className="absolute inset-0" role="application" aria-label="Carte pour placer le logement" />
+        <div ref={containerRef} style={MAP_FILL} role="application" aria-label="Carte pour placer le logement" />
         {!ready && !failed && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Chargement de la carte…

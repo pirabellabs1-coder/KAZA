@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { GeoJSONSource, Map as MlMap, Marker, Popup } from "maplibre-gl";
 import { Loader2, MapPinOff, Search } from "lucide-react";
 
-import { createMap, formatPriceShort, type MapLibre } from "./map-core";
+import { createMap, MAP_FILL, formatPriceShort, type MapLibre } from "./map-core";
 
 export interface ListingMarker {
   id: string;
@@ -263,7 +263,7 @@ export function ListingsMap({ markers, total, bbox, className }: Props) {
   return (
     <div className={className}>
       <div className="relative h-[70vh] min-h-[420px] overflow-hidden rounded-2xl border border-gray-200 bg-[#EEF2F6] lg:h-[640px]">
-        <div ref={containerRef} className="absolute inset-0" role="application" aria-label="Carte des annonces" />
+        <div ref={containerRef} style={MAP_FILL} role="application" aria-label="Carte des annonces" />
 
         {!ready && !failed && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">

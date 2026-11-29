@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as MlMap } from "maplibre-gl";
 import { Loader2, MapPinOff } from "lucide-react";
 
-import { circlePolygon, createMap } from "./map-core";
+import { circlePolygon, createMap, MAP_FILL } from "./map-core";
 
 export interface AreaPoi {
   category: string;
@@ -107,7 +107,7 @@ export function AreaMap({ lat, lng, exact, radiusM, pois = [], className }: Prop
   return (
     <div className={className}>
       <div className="relative h-[320px] overflow-hidden rounded-xl border bg-[#EEF2F6] sm:h-[380px]">
-        <div ref={containerRef} className="absolute inset-0" role="application" aria-label="Carte du quartier" />
+        <div ref={containerRef} style={MAP_FILL} role="application" aria-label="Carte du quartier" />
         {!ready && !failed && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Chargement de la carte…

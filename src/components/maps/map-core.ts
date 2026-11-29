@@ -12,6 +12,14 @@ export const DEFAULT_ZOOM = 11;
 /** Emprise du Bénin (ouest, sud, est, nord) — limite le déplacement de la carte de saisie. */
 export const BENIN_BOUNDS: [number, number, number, number] = [0.6, 6.0, 4.0, 12.6];
 
+/**
+ * Style du conteneur de carte. En style « en ligne » exprès : la feuille de
+ * style de MapLibre impose `position: relative` à `.maplibregl-map` et, selon
+ * l'ordre de chargement des CSS, annulerait une classe utilitaire — la carte
+ * aurait alors une hauteur nulle.
+ */
+export const MAP_FILL = { position: "absolute", inset: 0 } as const;
+
 export type MapLibre = typeof import("maplibre-gl");
 
 export async function loadMapLibre(): Promise<MapLibre> {
