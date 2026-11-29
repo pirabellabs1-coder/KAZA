@@ -22,6 +22,7 @@ import { sendSms } from "@/lib/sms/twilio";
 import { formatFcfa } from "@/lib/utils";
 
 import type { ActionResult } from "./notifications";
+import { relistProperty } from "@/lib/listings/visibility";
 
 /**
  * Résilie un bail dont l'utilisateur courant est le propriétaire du bien.
@@ -85,13 +86,10 @@ export async function terminateOwnerRental(
     return { success: false, error: "Impossible de résilier le bail." };
   }
 
-  // Libère le bien pour qu'il puisse être reloué.
+  // Libère le bien pour qu'il puisse être reloué (en ligne seulement s'il
+  // est validé, sinon retour en modération).
   if (propertyId) {
-    await admin
-      .from("properties")
-      .update({ status: "AVAILABLE" })
-      .eq("id", propertyId)
-      .eq("status", "RENTED");
+    await relistProperty(admin, propertyId, "RENTED");
   }
 
   // Notifie les deux parties (best-effort, n'interrompt pas l'action).

@@ -81,7 +81,8 @@ async function loadActiveProperties(): Promise<PropertySitemapRow[]> {
     const { data, error } = await supabase
       .from("properties")
       .select("id, updated_at")
-      .eq("status", "AVAILABLE");
+      .eq("status", "AVAILABLE")
+      .not("approved_at", "is", null);
 
     if (error) {
       console.warn("[sitemap] supabase error", error.message);

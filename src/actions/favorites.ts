@@ -18,6 +18,7 @@ import type {
 } from "@/types/properties";
 
 import type { ActionResult } from "./notifications";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // TODO: type manquant - voir note dans `properties.ts`.
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -76,6 +77,17 @@ export async function toggleFavorite(
     revalidatePath("/tenant/favorites");
     revalidatePath(`/properties/${propertyId}`);
     return { success: true, data: { favorited: false } };
+  }
+
+  // Ajout : seulement une annonce publique (le retrait reste toujours permis).
+  const { data: target } = await supabase
+    .from("properties")
+    .select("status, approved_at")
+    .eq("id", propertyId)
+    .maybeSingle();
+  const t = target as { status: string; approved_at: string | null } | null;
+  if (!t || !isPubliclyVisible({ status: t.status, approvedAt: t.approved_at })) {
+    return { success: false, error: "Annonce introuvable." };
   }
 
   const { data: inserted, error: insertError } = await supabase

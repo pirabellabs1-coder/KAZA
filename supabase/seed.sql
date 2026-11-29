@@ -23,6 +23,11 @@ INSERT INTO properties (id, owner_id, title, description, price, bedrooms, bathr
   ('f7a8b9c0-d1e2-3456-abcd-567890123457', 'c3d4e5f6-a7b8-9012-cdef-123456789012', 'Appartement Porto-Novo Centre', 'Appartement lumineux au centre de Porto-Novo. 2 chambres, balcon avec vue sur la ville. Proche de tous les services.', 95000, 2, 1, 75, ARRAY['WiFi', 'Climatisation', 'Balcon', 'Eau chaude'], ST_MakePoint(2.6036, 6.4969)::geography, 'Centre-ville, Porto-Novo', 'AVAILABLE', 'APARTMENT', 98),
   ('f8b9c0d1-e2f3-4567-bcde-678901234568', 'b2c3d4e5-f6a7-8901-bcde-f12345678901', 'Villa Godomey', 'Belle villa dans le quartier résidentiel de Godomey. 4 chambres, jardin arboré. Environnement calme, idéal pour famille.', 250000, 4, 3, 200, ARRAY['WiFi', 'Parking', 'Cuisine équipée', 'Climatisation', 'Jardin', 'Sécurité', 'Forage', 'Groupe électrogène'], ST_MakePoint(2.3800, 6.3900)::geography, 'Godomey, Abomey-Calavi', 'RENTED', 'HOUSE', 278);
 
+-- Annonces de démonstration validées (garde-fou 00080 : une annonce n'est
+-- « disponible » que si elle est validée).
+UPDATE properties SET status = 'AVAILABLE', approved_at = now()
+ WHERE id::text LIKE 'f%' AND status = 'PENDING_REVIEW' AND approved_at IS NULL;
+
 -- Photos des propriétés
 INSERT INTO property_photos (property_id, photo_url, display_order) VALUES
   ('f1a2b3c4-d5e6-7890-abcd-ef1234567890', '/images/property-1.jpg', 1),

@@ -69,6 +69,7 @@ export async function searchComparableProperties(
        owner:users!owner_id(is_verified)`,
     )
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .limit(24);
 

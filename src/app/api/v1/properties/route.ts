@@ -107,6 +107,7 @@ export async function GET(req: NextRequest) {
        square_meters, property_type, address, status, created_at`,
     )
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
 

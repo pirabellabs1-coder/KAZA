@@ -19,6 +19,7 @@ import type { VisitRequest } from "@/types/properties";
 import { visitRequestSchema } from "@/validators/property";
 
 import { type ActionResult } from "./notifications";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // TODO: type manquant - voir note dans `properties.ts` (Database sans Relationships).
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -62,19 +63,17 @@ export async function requestVisit(
 
   const { data: property, error: propertyError } = await supabase
     .from("properties")
-    .select("id, owner_id, title, status")
+    .select("id, owner_id, title, status, approved_at")
     .eq("id", parsed.data.propertyId)
     .maybeSingle();
 
-  if (propertyError || !property) {
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (
+    propertyError ||
+    !property ||
+    !isPubliclyVisible({ status: property.status, approvedAt: (property as { approved_at?: string | null }).approved_at ?? null })
+  ) {
     return { success: false, error: "Annonce introuvable." };
-  }
-
-  if (property.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible a la visite.",
-    };
   }
 
   // Anti-abus : 10 demandes de visite par heure et par compte.

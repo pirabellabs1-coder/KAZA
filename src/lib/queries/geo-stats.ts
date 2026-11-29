@@ -33,7 +33,8 @@ export async function getGeoStats(): Promise<GeoStats> {
   const { data, error } = await supabase
     .from("properties")
     .select("address, price, listing_type")
-    .eq("status", "AVAILABLE");
+    .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null);
 
   if (error || !data) {
     return { countryCounts: {}, cityCounts: {}, cityAvgPrice: {}, total: 0, topNeighborhoodsByCountry: {} };

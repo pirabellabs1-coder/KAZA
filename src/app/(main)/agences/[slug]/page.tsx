@@ -121,6 +121,7 @@ async function loadAgencyBySlug(slug: string): Promise<AgencyPublicData | null> 
       )
       .eq("owner_id", agency.id)
       .eq("status", "AVAILABLE")
+      .not("approved_at", "is", null)
       .order("created_at", { ascending: false })
       .limit(12);
 

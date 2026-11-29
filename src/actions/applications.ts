@@ -20,6 +20,7 @@ import {
   ensureContractForRental,
 } from "@/lib/rentals/lifecycle";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 export interface ActionResult {
   success: boolean;
@@ -63,19 +64,16 @@ export async function applyToProperty(input: ApplyInput): Promise<ActionResult> 
   // Le bien doit exister et être disponible
   const { data: property } = await supabase
     .from("properties")
-    .select("id, status, owner_id, title")
+    .select("id, status, approved_at, owner_id, title")
     .eq("id", d.propertyId)
     .maybeSingle();
-  if (!property) return { success: false, error: "Annonce introuvable." };
-  const prop = property as { owner_id: string; status: string; title: string };
+  const prop = property as { owner_id: string; status: string; approved_at: string | null; title: string } | null;
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (!prop || !isPubliclyVisible({ status: prop.status, approvedAt: prop.approved_at })) {
+    return { success: false, error: "Annonce introuvable." };
+  }
   if (prop.owner_id === user.id) {
     return { success: false, error: "Vous ne pouvez pas postuler à votre bien." };
-  }
-  if (prop.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible à la location.",
-    };
   }
 
   const { data, error } = await supabase

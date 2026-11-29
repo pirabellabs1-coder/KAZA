@@ -26,7 +26,7 @@ import { PropertyViewTracker } from "@/components/analytics/page-tracker";
 import { formatPrice, formatDate, getInitials } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import {
-  getPropertyById,
+  getViewablePropertyById,
   listPublicProperties,
 } from "@/lib/queries/properties";
 import { getPropertyReviews } from "@/lib/queries/reviews";
@@ -38,8 +38,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const property = await getPropertyById(id);
-  if (!property) return { title: "Propriété introuvable" };
+  // Annonce non visible pour ce visiteur : mêmes métadonnées qu'une annonce
+  // inexistante (ni titre, ni description, ni image).
+  const property = await getViewablePropertyById(id);
+  if (!property) notFound();
 
   const canonical = `/properties/${id}`;
   const priceSuffix = property.listingType === "SALE" ? "" : "/mois";
@@ -72,7 +74,7 @@ export default async function PropertyDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const property = await getPropertyById(id);
+  const property = await getViewablePropertyById(id);
 
   if (!property) {
     notFound();

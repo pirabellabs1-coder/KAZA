@@ -95,6 +95,7 @@ async function loadAgencies(): Promise<AgencyCard[]> {
         .from("properties")
         .select("owner_id")
         .eq("status", "AVAILABLE")
+        .not("approved_at", "is", null)
         .in(
           "owner_id",
           rows.map((r) => r.id),

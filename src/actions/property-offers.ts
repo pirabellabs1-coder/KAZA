@@ -30,6 +30,8 @@ import { markOfferDepositPaid } from "@/lib/offers/deposit";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 
 import type { ActionResult } from "./notifications";
+import { relistProperty } from "@/lib/listings/visibility";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // Pourcentage d'acompte de réservation indicatif (sur le montant de l'offre).
 const RESERVATION_DEPOSIT_RATE = 0.05;
@@ -70,7 +72,7 @@ export async function submitPropertyOffer(
   // Charge le bien (type de transaction, statut, vendeur).
   const { data: prop } = await supabase
     .from("properties")
-    .select("id, owner_id, title, listing_type, status")
+    .select("id, owner_id, title, listing_type, status, approved_at")
     .eq("id", parsed.data.propertyId)
     .maybeSingle();
   const property = prop as {
@@ -79,8 +81,12 @@ export async function submitPropertyOffer(
     title: string | null;
     listing_type: string | null;
     status: string | null;
+    approved_at: string | null;
   } | null;
-  if (!property) return { success: false, error: "Bien introuvable." };
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (!property || !isPubliclyVisible({ status: property.status ?? "", approvedAt: property.approved_at })) {
+    return { success: false, error: "Bien introuvable." };
+  }
 
   if (property.listing_type !== "SALE") {
     return { success: false, error: "Ce bien n'est pas à vendre." };
@@ -88,12 +94,7 @@ export async function submitPropertyOffer(
   if (property.owner_id === user.id) {
     return { success: false, error: "Vous ne pouvez pas faire une offre sur votre propre bien." };
   }
-  if (property.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible à la vente.",
-    };
-  }
+
 
   const deposit = Math.round(parsed.data.amount * RESERVATION_DEPOSIT_RATE);
 
@@ -687,13 +688,10 @@ export async function cancelReservation(
     }
   }
 
-  // Bien → AVAILABLE (s'il était réservé).
+  // Bien remis sur le marché (s'il était réservé) : en ligne seulement s'il
+  // est validé, sinon retour en modération.
   if (propertyId) {
-    await admin
-      .from("properties")
-      .update({ status: "AVAILABLE" })
-      .eq("id", propertyId)
-      .eq("status", "RESERVED");
+    await relistProperty(admin, propertyId, "RESERVED");
   }
 
   revalidatePath("/owner/offers");

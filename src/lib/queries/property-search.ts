@@ -4,6 +4,7 @@ import { getPool } from "@/lib/db/pool";
 import { toPublicPoint, type PublicPoint } from "@/lib/geo/public-location";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import type { PublicProperty } from "@/lib/queries/properties";
+import { PUBLIC_LISTING_SQL } from "@/lib/listings/visibility";
 
 // =============================================================================
 // Recherche publique d'annonces : tous les filtres, le vrai total, la
@@ -69,7 +70,8 @@ function likePattern(v: string): string {
 }
 
 function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; params: unknown[] } {
-  const where: string[] = [`p.status = 'AVAILABLE'`];
+  // Règle publique unique : disponible ET validée (src/lib/listings/visibility.ts).
+  const where: string[] = [PUBLIC_LISTING_SQL];
   const params: unknown[] = [];
   const add = (clause: (i: number) => string, value: unknown) => {
     params.push(value);

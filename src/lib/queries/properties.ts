@@ -6,6 +6,8 @@ import { createClient } from "@/lib/db/server";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import { getAllCities, COUNTRIES } from "@/lib/geo/locations";
 import type { Enums } from "@/types/supabase";
+import { canViewListing } from "@/lib/listings/visibility";
+import { cache } from "react";
 
 // =============================================================================
 // Kaabo — Queries propriétés Supabase (server-side)
@@ -41,6 +43,10 @@ export interface PublicProperty {
   availabilityConfirmedAt?: string | null;
   /** true si l'adresse affichée est l'adresse complète (accord du propriétaire). */
   exactAddress?: boolean;
+  /** Date de validation par la modération (null = jamais validée). */
+  approvedAt?: string | null;
+  /** Identifiant du propriétaire (contrôle d'accès à la fiche). */
+  ownerId?: string | null;
   owner: {
     id: string;
     firstName: string;
@@ -83,7 +89,9 @@ export async function listPublicProperties(
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
     `,
     )
+    // Règle publique (src/lib/listings/visibility.ts) : disponible ET validée.
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .limit(options.limit ?? 24);
 
@@ -179,7 +187,7 @@ export async function getPropertyById(
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
       city, neighborhood, exact_location_public, owner_id, availability_confirmed_at,
-      views_count, created_at, panorama_url, panorama_scenes,
+      approved_at, views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
     `,
@@ -216,6 +224,8 @@ export async function getPropertyById(
     status: data.status as string,
     address: displayAddress(data, isOwnerView),
     availabilityConfirmedAt: (data.availability_confirmed_at as string | null) ?? null,
+    approvedAt: (data.approved_at as string | null) ?? null,
+    ownerId: (data.owner_id as string | null) ?? null,
     exactAddress: isOwnerView || data.exact_location_public === true,
     amenities: (data.amenities as string[]) ?? [],
     viewsCount: (data.views_count as number) ?? 0,
@@ -239,6 +249,31 @@ export async function getPropertyById(
   };
 }
 
+/**
+ * Fiche pour la page publique : null si le visiteur n'a pas le droit de la
+ * voir (même réponse qu'une annonce inexistante, rien n'est révélé).
+ */
+export const getViewablePropertyById = cache(async function getViewablePropertyById(
+  id: string,
+): Promise<PublicProperty | null> {
+  const property = await getPropertyById(id);
+  if (!property) return null;
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const allowed = await canViewListing(
+    {
+      id: property.id,
+      status: property.status,
+      approvedAt: property.approvedAt ?? null,
+      ownerId: property.ownerId ?? property.owner?.id ?? null,
+    },
+    user ? { id: user.id } : null,
+  );
+  return allowed ? property : null;
+});
+
 /** Stats plateforme pour la landing publique */
 export async function getPlatformStats(): Promise<{
   totalProperties: number;
@@ -253,7 +288,8 @@ export async function getPlatformStats(): Promise<{
     supabase
       .from("properties")
       .select("id", { count: "exact", head: true })
-      .eq("status", "AVAILABLE"),
+      .eq("status", "AVAILABLE")
+      .not("approved_at", "is", null),
     supabase.from("users").select("id", { count: "exact", head: true }),
   ]);
 

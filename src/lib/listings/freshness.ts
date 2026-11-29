@@ -38,7 +38,7 @@ export async function runListingFreshness(limit = 200): Promise<FreshnessResult>
         SET status = 'UNAVAILABLE'
       WHERE id IN (
         SELECT id FROM public.properties
-         WHERE status = 'AVAILABLE'
+         WHERE status = 'AVAILABLE' AND approved_at IS NOT NULL
            AND availability_confirmed_at < NOW() - ($1::int * INTERVAL '1 day')
          ORDER BY availability_confirmed_at
          LIMIT $2
@@ -72,7 +72,7 @@ export async function runListingFreshness(limit = 200): Promise<FreshnessResult>
         SET availability_reminded_at = NOW()
       WHERE id IN (
         SELECT id FROM public.properties
-         WHERE status = 'AVAILABLE'
+         WHERE status = 'AVAILABLE' AND approved_at IS NOT NULL
            AND availability_confirmed_at < NOW() - ($1::int * INTERVAL '1 day')
            AND (availability_reminded_at IS NULL OR availability_reminded_at < availability_confirmed_at)
          ORDER BY availability_confirmed_at

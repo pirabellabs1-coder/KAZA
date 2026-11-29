@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getPropertyById } from "@/lib/queries/properties";
 import { listAvailabilityBlocks } from "@/lib/queries/availability";
 import { AvailabilityCalendar } from "./availability-calendar";
+import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 
 export const metadata: Metadata = {
   title: "Calendrier de disponibilité",
@@ -19,9 +20,10 @@ export default async function AvailabilityPage({
   params,
 }: AvailabilityPageProps) {
   const { id } = await params;
-  const property = await getPropertyById(id);
+  const [user, property] = await Promise.all([getCurrentDisplayUser(), getPropertyById(id)]);
 
-  if (!property) {
+  // Sécurité : seul le propriétaire de l'annonce accède à son calendrier.
+  if (!property || !user || property.ownerId !== user.id) {
     notFound();
   }
 

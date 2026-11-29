@@ -22,6 +22,7 @@ import { displayName, notifyUser } from "@/lib/notifications/events";
 import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 
 import { type ActionResult } from "./notifications";
+import { canViewListing } from "@/lib/listings/visibility";
 
 // TODO: type manquant - voir note dans `properties.ts`.
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -94,6 +95,25 @@ export async function sendMessage(
   // Anti-abus : 30 messages par 5 minutes et par expéditeur.
   if (!(await rateLimit("message", 30, 300_000, user.id))) {
     return { success: false, error: TOO_MANY };
+  }
+
+  // Une conversation ne peut citer qu'une annonce que l'expéditeur a le droit
+  // de voir (publique, la sienne, ou une annonce à laquelle il est lié) : sinon
+  // son titre s'afficherait dans la messagerie.
+  if (parsed.data.propertyId) {
+    const { data: prop } = await supabase
+      .from("properties")
+      .select("id, status, approved_at, owner_id")
+      .eq("id", parsed.data.propertyId)
+      .maybeSingle();
+    const p = prop as { id: string; status: string; approved_at: string | null; owner_id: string } | null;
+    const allowed =
+      p &&
+      (await canViewListing(
+        { id: p.id, status: p.status, approvedAt: p.approved_at, ownerId: p.owner_id },
+        { id: user.id },
+      ));
+    if (!allowed) return { success: false, error: "Annonce introuvable." };
   }
 
   const insert = {

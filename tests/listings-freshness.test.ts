@@ -29,8 +29,9 @@ describe("runListingFreshness", () => {
     const owner = (await pool.query<{ id: string }>(`SELECT id FROM users ORDER BY created_at LIMIT 1`)).rows[0].id;
     for (const [key, days] of [["fresh", 3], ["stale", 20], ["dead", 45]] as const) {
       const r = await pool.query<{ id: string }>(
-        `INSERT INTO properties (owner_id, title, price, property_type, status, availability_confirmed_at)
-         VALUES ($1, $2, 100000, 'APARTMENT', 'AVAILABLE', NOW() - ($3::int * INTERVAL '1 day')) RETURNING id`,
+        // Annonces en ligne = validées (garde-fou 00080).
+        `INSERT INTO properties (owner_id, title, price, property_type, status, approved_at, availability_confirmed_at)
+         VALUES ($1, $2, 100000, 'APARTMENT', 'AVAILABLE', NOW() - INTERVAL '60 days', NOW() - ($3::int * INTERVAL '1 day')) RETURNING id`,
         [owner, `${TAG} ${key}`, days],
       );
       ids[key] = r.rows[0].id;

@@ -104,7 +104,8 @@ export async function getNeighborhoodComparison(
     .select(
       "address, price, listing_type, square_meters, property_type, amenities",
     )
-    .eq("status", "AVAILABLE");
+    .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const props = (data ?? []) as any[];

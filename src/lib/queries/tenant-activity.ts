@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // =============================================================================
 // Kaabo — Queries activité locataire / étudiant (server-side)
@@ -54,7 +55,8 @@ export async function listSavedProperties(
       id,
       created_at,
       property:properties (
-        id, title, address, price, bedrooms, bathrooms,
+        id, title, address, city, neighborhood, exact_location_public,
+        status, approved_at, price, bedrooms, bathrooms,
         square_meters, property_type,
         photos:property_photos(photo_url, display_order)
       )
@@ -96,6 +98,11 @@ export async function listSavedProperties(
         id: string;
         title: string;
         address: string | null;
+        city: string | null;
+        neighborhood: string | null;
+        exact_location_public: boolean | null;
+        status: string;
+        approved_at: string | null;
         price: number | string;
         bedrooms: number | null;
         bathrooms: number | null;
@@ -105,6 +112,13 @@ export async function listSavedProperties(
           | Array<{ photo_url: string; display_order: number | null }>
           | null;
       };
+      // Un favori ne doit jamais révéler une annonce redevenue non publique
+      // (en attente, masquée, retirée…) : elle n'est plus listée.
+      if (!isPubliclyVisible({ status: property.status, approvedAt: property.approved_at })) return null;
+      // Adresse exacte seulement si le propriétaire l'a rendue publique.
+      const area = [property.neighborhood, property.city].filter((x): x is string => Boolean(x && x.trim()));
+      const shownAddress =
+        property.exact_location_public === true || area.length === 0 ? (property.address ?? "") : area.join(", ");
       const photos = (property.photos ?? [])
         .slice()
         .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
@@ -114,7 +128,7 @@ export async function listSavedProperties(
         property: {
           id: property.id,
           title: property.title,
-          address: property.address ?? "",
+          address: shownAddress,
           price: Number(property.price),
           primaryPhotoUrl: photos[0]?.photo_url ?? DEFAULT_PHOTO,
           bedrooms: property.bedrooms ?? 0,
