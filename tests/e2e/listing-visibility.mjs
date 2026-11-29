@@ -105,18 +105,37 @@ try {
   check("favoris : annonce publique listée", saved.includes(`${TAG} AVAILABLE`));
   check("favoris : annonce en attente non révélée", !saved.includes(`${TAG} PENDING_REVIEW`));
 
-  let r = await tp.goto(`${BASE}/properties/${ids.RESERVED}`, { waitUntil: "domcontentloaded" });
-  check("locataire non lié, réservée → 404", r?.status() === 404, String(r?.status()));
+  // Personnes liées (règle validée le 29/11) : une visite ne donne pas accès ;
+  // offre engagée, location en cours oui ; offre refusée, location terminée
+  // depuis plus de 90 jours non.
+  const tenantSees = async (key) => {
+    const resp = await tp.goto(`${BASE}/properties/${ids[key]}`, { waitUntil: "domcontentloaded" });
+    return { status: resp?.status(), shown: (await tp.content()).includes(`${TAG} ${key}`) };
+  };
+  let v = await tenantSees("RESERVED");
+  check("locataire non lié, réservée → 404", v.status === 404 && !v.shown, String(v.status));
   sql(`insert into visit_requests (property_id, tenant_id, requested_date, requested_time, status) values ('${ids.RESERVED}','${tenantId}', current_date + 3, '10:00', 'CONFIRMED')`);
-  r = await tp.goto(`${BASE}/properties/${ids.RESERVED}`, { waitUntil: "domcontentloaded" });
-  check("locataire lié (visite), réservée → visible", r?.status() === 200 && (await tp.content()).includes(`${TAG} RESERVED`), String(r?.status()));
-  sql(`insert into visit_requests (property_id, tenant_id, requested_date, requested_time, status) values ('${ids.PENDING_REVIEW}','${tenantId}', current_date + 3, '10:00', 'CONFIRMED')`);
-  r = await tp.goto(`${BASE}/properties/${ids.PENDING_REVIEW}`, { waitUntil: "domcontentloaded" });
-  check("locataire lié, en attente → 404", r?.status() === 404, String(r?.status()));
+  v = await tenantSees("RESERVED");
+  check("visite confirmée, réservée → 404", v.status === 404 && !v.shown, String(v.status));
+  sql(`insert into property_offers (property_id, buyer_id, amount_fcfa, status) values ('${ids.RESERVED}','${tenantId}', 1000, 'DEPOSIT_PAID')`);
+  v = await tenantSees("RESERVED");
+  check("offre avec acompte versé, réservée → visible", v.status === 200 && v.shown, String(v.status));
+  sql(`insert into property_offers (property_id, buyer_id, amount_fcfa, status) values ('${ids.SOLD}','${tenantId}', 1000, 'REJECTED')`);
+  v = await tenantSees("SOLD");
+  check("offre refusée, vendue → 404", v.status === 404 && !v.shown, String(v.status));
+  sql(`insert into rentals (property_id, tenant_id, start_date, end_date, monthly_rent, status) values ('${ids.RENTED}','${tenantId}', current_date - 500, current_date - 91, 1000, 'COMPLETED')`);
+  v = await tenantSees("RENTED");
+  check("location terminée il y a 91 jours, louée → 404", v.status === 404 && !v.shown, String(v.status));
+  sql(`insert into rentals (property_id, tenant_id, start_date, end_date, monthly_rent, status) values ('${ids.RENTED}','${tenantId}', current_date - 30, current_date + 300, 1000, 'ACTIVE')`);
+  v = await tenantSees("RENTED");
+  check("location en cours, louée → visible", v.status === 200 && v.shown, String(v.status));
+  sql(`insert into rental_applications (property_id, tenant_id, status) values ('${ids.PENDING_REVIEW}','${tenantId}', 'ACCEPTED')`);
+  v = await tenantSees("PENDING_REVIEW");
+  check("candidature acceptée, annonce en attente → 404", v.status === 404 && !v.shown, String(v.status));
 
   // Écran calendrier d'un autre propriétaire : refusé (le locataire n'entre
   // même pas dans l'espace propriétaire ; contrôle de propriété côté page).
-  r = await page.goto(`${BASE}/owner/properties/${ids.DRAFT}/availability`, { waitUntil: "domcontentloaded" });
+  const r = await page.goto(`${BASE}/owner/properties/${ids.DRAFT}/availability`, { waitUntil: "domcontentloaded" });
   check("propriétaire : son propre calendrier accessible", (await page.content()).includes(`${TAG} DRAFT`), String(r?.status()));
   await browser.close();
 } catch (err) {
@@ -124,6 +143,9 @@ try {
 } finally {
   sql(`delete from saved_properties where property_id in (select id from properties where title like '${TAG}%')`);
   sql(`delete from visit_requests where property_id in (select id from properties where title like '${TAG}%')`);
+  sql(`delete from property_offers where property_id in (select id from properties where title like '${TAG}%')`);
+  sql(`delete from rental_applications where property_id in (select id from properties where title like '${TAG}%')`);
+  sql(`delete from rentals where property_id in (select id from properties where title like '${TAG}%')`);
   sql(`delete from properties where title like '${TAG}%'`);
 }
 

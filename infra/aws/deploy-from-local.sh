@@ -2,10 +2,22 @@
 # =============================================================================
 # Déploiement complet depuis un poste local, sans GitHub :
 #   1. archive du code (fichiers suivis + nouveaux non ignorés) → S3
-#   2. build de l'image sur AWS CodeBuild → ECR
-#   3. bundle serveur (compose, Caddy, migrations) → S3
-#   4. déploiement sur l'EC2 via SSM (migrations + redémarrage)
-# Usage : AWS_PROFILE=novakou ./infra/aws/deploy-from-local.sh
+#   2. bundle serveur (compose, Caddy, migrations) → S3
+#      → chaque fichier est vérifié (présence + taille) AVANT toute construction
+#   3. build de l'image (sur l'EC2 par défaut, ou CodeBuild)
+#   4. déploiement sur l'EC2 via SSM (vérification de l'image, migrations,
+#      redémarrage)
+#
+# Usage :
+#   AWS_PROFILE=novakou ./infra/aws/deploy-from-local.sh
+#   AWS_PROFILE=novakou ./infra/aws/deploy-from-local.sh --resume <TAG>
+#     Reprend un déploiement interrompu APRÈS la construction de l'image <TAG>
+#     (image déjà présente sur l'EC2) : renvoie le bundle et déploie, sans
+#     reconstruire. Refusé si le code local n'est plus celui de <TAG>.
+#
+# Fiabilité des transferts (incident du 29/11 : un bundle absent de S3 sans
+# erreur affichée) : chaque envoi est vérifié (présence et taille identique),
+# jusqu'à 3 tentatives ; chaque téléchargement côté serveur aussi.
 # =============================================================================
 set -euo pipefail
 export AWS_REGION="${AWS_REGION:-eu-north-1}" AWS_PAGER="" MSYS_NO_PATHCONV=1
@@ -13,30 +25,71 @@ export AWS_REGION="${AWS_REGION:-eu-north-1}" AWS_PAGER="" MSYS_NO_PATHCONV=1
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/../.."
 
-get() { aws ssm get-parameter --name "/kaza/prod/$1" --query Parameter.Value --output text; }
-ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+MAX_TRIES="${MAX_TRIES:-3}"
+RETRY_DELAY="${RETRY_DELAY:-5}"
+
+RESUME_TAG=""
+if [ "${1:-}" = "--resume" ]; then
+  RESUME_TAG="${2:?Usage : --resume <TAG>}"
+fi
+
+get() { aws ssm get-parameter --name "/kaza/prod/$1" --query Parameter.Value --output text | tr -d '\r'; }
+
+# Taille d'un fichier local, en octets.
+local_size() { wc -c < "$1" | tr -d ' \r'; }
+
+# Taille d'un objet S3 (vide si absent ou illisible).
+s3_size() {
+  aws s3api head-object --bucket "$BUCKET" --key "$1" --query ContentLength --output text 2>/dev/null | tr -d '\r' || true
+}
+
+# Envoie un fichier vers s3://$BUCKET/<key>, vérifie présence et taille,
+# jusqu'à MAX_TRIES tentatives. Échec = arrêt du déploiement.
+s3_put() {
+  local file="$1" key="$2" expected got i
+  expected="$(local_size "$file")"
+  if [ -z "$expected" ] || [ "$expected" -eq 0 ]; then
+    echo "ERREUR : fichier local vide ou absent : $file" >&2
+    return 1
+  fi
+  for i in $(seq 1 "$MAX_TRIES"); do
+    aws s3 cp "$file" "s3://$BUCKET/$key" --only-show-errors || true
+    got="$(s3_size "$key")"
+    if [ "$got" = "$expected" ]; then
+      echo "   ✓ s3://$BUCKET/$key ($got octets)"
+      return 0
+    fi
+    echo "   ! envoi $i/$MAX_TRIES de $key : taille S3 « ${got:-absent} », attendue $expected" >&2
+    [ "$i" -lt "$MAX_TRIES" ] && sleep "$RETRY_DELAY"
+  done
+  echo "ERREUR : $key non déposé correctement après $MAX_TRIES tentatives." >&2
+  return 1
+}
+
+# Commande shell (pour l'EC2) qui télécharge un objet S3 avec nouvelles
+# tentatives et contrôle de taille.
+remote_get() { # <key> <destination> <taille attendue>
+  printf 'ok=0; for i in $(seq 1 %s); do aws s3 cp "s3://%s/%s" "%s" --only-show-errors && [ "$(stat -c %%s "%s" 2>/dev/null)" = "%s" ] && { ok=1; break; }; echo "téléchargement $i/%s de %s échoué" >&2; sleep %s; done; [ "$ok" = 1 ] || { echo "ERREUR : %s introuvable ou incomplet" >&2; exit 1; }' \
+    "$MAX_TRIES" "$BUCKET" "$1" "$2" "$2" "$3" "$MAX_TRIES" "$1" "$RETRY_DELAY" "$1"
+}
+
+ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text | tr -d '\r')"
 ECR_URI="$(get ECR_URI)"
 BUCKET="$(get S3_BUCKET)"
 INSTANCE_ID="$(get INSTANCE_ID)"
 SITE_HOST="$(get SITE_HOST)"
-TAG="$(date -u +%Y%m%d%H%M%S)"
+TAG="${RESUME_TAG:-$(date -u +%Y%m%d%H%M%S)}"
+COMMIT="$(git rev-parse HEAD)"
 TMP=".deploy-tmp"; rm -rf "$TMP"; mkdir -p "$TMP"
-
-echo "==> Archive du code"
-git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done > "$TMP/files.txt" || true
-tar czf "$TMP/source.tgz" -T "$TMP/files.txt"
-# CodeBuild attend un zip
-(cd "$TMP" && mkdir src && tar xzf source.tgz -C src && cd src && python -c "import shutil; shutil.make_archive('../source', 'zip', '.')")
-aws s3 cp "$TMP/source.zip" "s3://$BUCKET/build/source-$TAG.zip" --only-show-errors
 
 run_ssm() { # commandes... → attend la fin, affiche la sortie, renvoie le statut
   local params
   params="$(python -c 'import json,sys; print(json.dumps({"commands": sys.argv[1:]}))' "$@")"
   local id
-  id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript     --timeout-seconds 3600 --parameters "$params" --query Command.CommandId --output text)"
+  id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript     --timeout-seconds 3600 --parameters "$params" --query Command.CommandId --output text | tr -d '\r')"
   local st
   while :; do
-    st="$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)"
+    st="$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null | tr -d '\r' || echo Pending)"
     case "$st" in Pending|InProgress|Delayed) sleep 15 ;; *) break ;; esac
   done
   aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID"     --query '[StandardOutputContent,StandardErrorContent]' --output text | tail -40
@@ -44,7 +97,50 @@ run_ssm() { # commandes... → attend la fin, affiche la sortie, renvoie le stat
   [ "$st" = "Success" ]
 }
 
-if [ "${BUILD_MODE:-ec2}" = "codebuild" ]; then
+# --- Reprise : le code local doit être celui de l'image construite ----------
+if [ -n "$RESUME_TAG" ]; then
+  echo "==> Reprise du déploiement $TAG"
+  aws s3 cp "s3://$BUCKET/build/commit-$TAG.txt" "$TMP/commit.txt" --only-show-errors \
+    || { echo "ERREUR : aucun déploiement $TAG connu (build/commit-$TAG.txt absent)." >&2; exit 1; }
+  BUILT_COMMIT="$(tr -d '\r\n ' < "$TMP/commit.txt")"
+  if [ "$BUILT_COMMIT" != "$COMMIT" ]; then
+    echo "ERREUR : l'image $TAG a été construite depuis $BUILT_COMMIT, le code local est $COMMIT." >&2
+    exit 1
+  fi
+  if [ -n "$(git status --porcelain -- supabase/migrations infra/aws)" ]; then
+    echo "ERREUR : modifications locales non commitées dans supabase/migrations ou infra/aws." >&2
+    exit 1
+  fi
+fi
+
+# --- 1. Archive du code (déploiement complet seulement) ---------------------
+if [ -z "$RESUME_TAG" ]; then
+  echo "==> Archive du code ($TAG, commit $COMMIT)"
+  git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done > "$TMP/files.txt" || true
+  tar czf "$TMP/source.tgz" -T "$TMP/files.txt"
+  # CodeBuild attend un zip
+  (cd "$TMP" && mkdir src && tar xzf source.tgz -C src && cd src && python -c "import shutil; shutil.make_archive('../source', 'zip', '.')")
+  echo "$COMMIT" > "$TMP/commit.txt"
+  s3_put "$TMP/source.zip" "build/source-$TAG.zip"
+  s3_put infra/aws/server/build-on-host.sh "build/build-on-host-$TAG.sh"
+  s3_put "$TMP/commit.txt" "build/commit-$TAG.txt"
+fi
+
+# --- 2. Bundle serveur : envoyé et vérifié AVANT la construction -----------
+echo "==> Bundle serveur"
+mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase"
+cp infra/aws/server/* "$TMP/bundle/"
+cp infra/aws/migrate.sh "$TMP/bundle/infra/aws/"
+cp -r supabase/migrations supabase/seed.sql "$TMP/bundle/supabase/"
+tar czf "$TMP/bundle.tgz" -C "$TMP/bundle" .
+s3_put "$TMP/bundle.tgz" "deploy/bundle-$TAG.tgz"
+BUNDLE_SIZE="$(local_size "$TMP/bundle.tgz")"
+
+# --- 3. Construction de l'image ----------------------------------------------
+if [ -n "$RESUME_TAG" ]; then
+  IMAGE="kaza-web:${TAG}"
+  echo "==> Image existante : $IMAGE (pas de reconstruction)"
+elif [ "${BUILD_MODE:-ec2}" = "codebuild" ]; then
 echo "==> Projet CodeBuild"
 CB_ROLE="kaza-codebuild"
 if ! aws iam get-role --role-name "$CB_ROLE" >/dev/null 2>&1; then
@@ -95,21 +191,31 @@ fi
   IMAGE="${ECR_URI}:${TAG}"
 else
   echo "==> Build de l'image sur l'EC2 ($TAG)"
-  aws s3 cp infra/aws/server/build-on-host.sh "s3://$BUCKET/build/build-on-host-$TAG.sh" --only-show-errors
-  run_ssm "set -e"     "aws s3 cp s3://${BUCKET}/build/build-on-host-${TAG}.sh /tmp/build-on-host.sh --only-show-errors"     "SOURCE_S3=s3://${BUCKET}/build/source-${TAG}.zip SITE_URL=https://${SITE_HOST} TAG=${TAG} bash /tmp/build-on-host.sh"
+  SOURCE_SIZE="$(local_size "$TMP/source.zip")"
+  SCRIPT_SIZE="$(local_size infra/aws/server/build-on-host.sh)"
+  run_ssm "set -e" \
+    "$(remote_get "build/build-on-host-${TAG}.sh" /tmp/build-on-host.sh "$SCRIPT_SIZE")" \
+    "SOURCE_S3=s3://${BUCKET}/build/source-${TAG}.zip SOURCE_SIZE=${SOURCE_SIZE} SITE_URL=https://${SITE_HOST} TAG=${TAG} bash /tmp/build-on-host.sh"
   IMAGE="kaza-web:${TAG}"
 fi
 
-echo "==> Bundle serveur"
-mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase"
-cp infra/aws/server/* "$TMP/bundle/"
-cp infra/aws/migrate.sh "$TMP/bundle/infra/aws/"
-cp -r supabase/migrations supabase/seed.sql "$TMP/bundle/supabase/"
-tar czf "$TMP/bundle.tgz" -C "$TMP/bundle" .
-aws s3 cp "$TMP/bundle.tgz" "s3://$BUCKET/deploy/bundle-$TAG.tgz" --only-show-errors
-
+# --- 4. Déploiement : rien ne bascule si l'image ou le bundle manquent -------
 echo "==> Déploiement EC2 ($INSTANCE_ID)"
+IMAGE_CHECK=":"
+if [ "${IMAGE#kaza-web:}" != "$IMAGE" ]; then
+  # Image construite sur l'EC2 : elle doit y être présente avant les migrations.
+  IMAGE_CHECK="docker image inspect ${IMAGE} >/dev/null 2>&1 || { echo 'ERREUR : image ${IMAGE} absente du serveur' >&2; exit 1; }"
+fi
 STATUS=0
-run_ssm "set -e" "mkdir -p /opt/kaza && cd /opt/kaza"   "aws s3 cp s3://${BUCKET}/deploy/bundle-${TAG}.tgz /tmp/bundle.tgz --only-show-errors"   "tar xzf /tmp/bundle.tgz -C /opt/kaza"   "KAZA_IMAGE=${IMAGE} bash /opt/kaza/deploy.sh" || STATUS=$?
+run_ssm "set -e" \
+  "$IMAGE_CHECK" \
+  "mkdir -p /opt/kaza && cd /opt/kaza" \
+  "$(remote_get "deploy/bundle-${TAG}.tgz" /tmp/bundle.tgz "$BUNDLE_SIZE")" \
+  "tar xzf /tmp/bundle.tgz -C /opt/kaza" \
+  "KAZA_IMAGE=${IMAGE} bash /opt/kaza/deploy.sh" || STATUS=$?
 rm -rf "$TMP"
+if [ "$STATUS" -ne 0 ]; then
+  echo "Déploiement interrompu. Si l'image ${TAG} est construite, reprendre avec :" >&2
+  echo "  AWS_PROFILE=${AWS_PROFILE:-novakou} bash infra/aws/deploy-from-local.sh --resume ${TAG}" >&2
+fi
 exit $STATUS

@@ -67,6 +67,8 @@ before(async () => {
 after(async () => {
   await pool.query(`DELETE FROM rentals WHERE property_id IN (SELECT id FROM properties WHERE title LIKE $1)`, [`${TAG}%`]);
   await pool.query(`DELETE FROM visit_requests WHERE property_id IN (SELECT id FROM properties WHERE title LIKE $1)`, [`${TAG}%`]);
+  await pool.query(`DELETE FROM property_offers WHERE property_id IN (SELECT id FROM properties WHERE title LIKE $1)`, [`${TAG}%`]);
+  await pool.query(`DELETE FROM rental_applications WHERE property_id IN (SELECT id FROM properties WHERE title LIKE $1)`, [`${TAG}%`]);
   await pool.query(`DELETE FROM notifications WHERE body LIKE $1 OR title LIKE $1`, [`%${TAG}%`]);
   await pool.query(`DELETE FROM properties WHERE title LIKE $1`, [`${TAG}%`]);
 });
@@ -153,17 +155,70 @@ describe("droit de consulter la fiche (canViewListing)", () => {
     }
   });
 
-  it("personne liée : réservée/louée/vendue visibles, en attente non", async () => {
-    for (const s of ["RESERVED", "RENTED", "SOLD", "PENDING_REVIEW", "DRAFT", "UNAVAILABLE", "ARCHIVED"]) {
+  // Règle des personnes liées validée le 29/11 : chaque lien, chaque état.
+  type Case = { link: string; state: string; expected: boolean; setup: (pid: string) => Promise<void> };
+  const rental = (state: string, endDaysAgo: number | null) => async (pid: string) => {
+    await pool.query(
+      `INSERT INTO rentals (property_id, tenant_id, start_date, end_date, monthly_rent, status)
+       VALUES ($1, $2, CURRENT_DATE - 400, $3::date, 1000, $4::rental_status)`,
+      [pid, tenantId, endDaysAgo === null ? null : new Date(Date.now() - endDaysAgo * 86_400_000).toISOString().slice(0, 10), state],
+    );
+  };
+  const offer = (state: string) => async (pid: string) => {
+    await pool.query(`INSERT INTO property_offers (property_id, buyer_id, amount_fcfa, status) VALUES ($1, $2, 1000, $3)`, [pid, tenantId, state]);
+  };
+  const application = (state: string) => async (pid: string) => {
+    await pool.query(`INSERT INTO rental_applications (property_id, tenant_id, status) VALUES ($1, $2, $3)`, [pid, tenantId, state]);
+  };
+  const visit = (state: string) => async (pid: string) => {
+    await pool.query(
+      `INSERT INTO visit_requests (property_id, tenant_id, requested_date, requested_time, status) VALUES ($1, $2, CURRENT_DATE + 3, '10:00', $3::visit_status)`,
+      [pid, tenantId, state],
+    );
+  };
+  const cases: Case[] = [
+    { link: "location", state: "PENDING", expected: true, setup: rental("PENDING", null) },
+    { link: "location", state: "ACTIVE", expected: true, setup: rental("ACTIVE", null) },
+    { link: "location", state: "COMPLETED il y a 10 j", expected: true, setup: rental("COMPLETED", 10) },
+    { link: "location", state: "COMPLETED il y a 89 j", expected: true, setup: rental("COMPLETED", 89) },
+    { link: "location", state: "COMPLETED il y a 91 j", expected: false, setup: rental("COMPLETED", 91) },
+    { link: "location", state: "COMPLETED sans date de fin", expected: false, setup: rental("COMPLETED", null) },
+    { link: "location", state: "CANCELLED", expected: false, setup: rental("CANCELLED", 5) },
+    { link: "location", state: "TERMINATED", expected: false, setup: rental("TERMINATED", 5) },
+    ...["PENDING", "ACCEPTED", "DEPOSIT_PAID", "CLOSED"].map((st) => ({ link: "offre", state: st, expected: true, setup: offer(st) })),
+    ...["REJECTED", "CANCELLED", "WITHDRAWN"].map((st) => ({ link: "offre", state: st, expected: false, setup: offer(st) })),
+    ...["PENDING", "ACCEPTED"].map((st) => ({ link: "candidature", state: st, expected: true, setup: application(st) })),
+    ...["REJECTED", "WITHDRAWN"].map((st) => ({ link: "candidature", state: st, expected: false, setup: application(st) })),
+    ...["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"].map((st) => ({ link: "visite", state: st, expected: false, setup: visit(st) })),
+  ];
+
+  for (const c of cases) {
+    it(`lien ${c.link} ${c.state} → ${c.expected ? "accès" : "aucun accès"} (réservée, louée, vendue)`, async () => {
+      for (const s of ["RESERVED", "RENTED", "SOLD"]) {
+        const id = await listing(s, true);
+        await c.setup(id);
+        assert.equal(await canViewListing(await visibility(id), { id: tenantId }), c.expected, `${c.link} ${c.state} sur ${s}`);
+        assert.equal(await canViewListing(await visibility(id), { id: strangerId }), false, `non lié sur ${s}`);
+      }
+    });
+  }
+
+  it("un lien autorisé ne donne jamais accès à une annonce brouillon, en attente, hors marché ou archivée", async () => {
+    for (const s of ["DRAFT", "PENDING_REVIEW", "UNAVAILABLE", "ARCHIVED"]) {
       const id = await listing(s, true);
-      await pool.query(
-        `INSERT INTO visit_requests (property_id, tenant_id, requested_date, requested_time, status) VALUES ($1, $2, CURRENT_DATE + 3, '10:00', 'CONFIRMED')`,
-        [id, tenantId],
-      );
-      const expected = ["RESERVED", "RENTED", "SOLD"].includes(s);
-      assert.equal(await canViewListing(await visibility(id), { id: tenantId }), expected, `lié ${s}`);
-      assert.equal(await canViewListing(await visibility(id), { id: strangerId }), false, `non lié ${s}`);
+      await rental("ACTIVE", null)(id);
+      await offer("ACCEPTED")(id);
+      await application("ACCEPTED")(id);
+      assert.equal(await canViewListing(await visibility(id), { id: tenantId }), false, s);
     }
+  });
+
+  it("le délai de 90 jours se calcule par rapport à la date passée en paramètre", async () => {
+    const id = await listing("RENTED", true);
+    await rental("COMPLETED", 10)(id);
+    const in100Days = new Date(Date.now() + 100 * 86_400_000);
+    assert.equal(await canViewListing(await visibility(id), { id: tenantId }), true);
+    assert.equal(await canViewListing(await visibility(id), { id: tenantId }, in100Days), false);
   });
 
   it("isPubliclyVisible suit la même règle que le SQL", () => {

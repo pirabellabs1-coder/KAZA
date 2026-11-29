@@ -13,9 +13,14 @@ import type { SupabaseClient } from "@/lib/db/types";
 //
 // Hors du public :
 //   - le propriétaire et l'administration voient toujours l'annonce ;
-//   - une annonce réservée, louée ou vendue reste visible pour les personnes
-//     liées à cette annonce (locataire, acheteur, candidat, visiteur), qui y
-//     arrivent depuis leurs offres, locations et candidatures ;
+//   - une annonce réservée, louée ou vendue reste visible pour les acteurs
+//     réels de la transaction (règle validée le 29/11) :
+//       location   : PENDING, ACTIVE ; COMPLETED jusqu'à 90 jours après la fin ;
+//       offre      : PENDING, ACCEPTED, DEPOSIT_PAID, CLOSED ;
+//       candidature: PENDING, ACCEPTED ;
+//       visite     : jamais (une visite ne donne pas accès à un bien réservé,
+//                    loué ou vendu) ;
+//     tout autre état (refusé, annulé, retiré, résilié…) ne donne aucun accès ;
 //   - brouillon, en attente, hors marché et archivée : propriétaire et
 //     administration uniquement.
 // =============================================================================
@@ -25,6 +30,20 @@ export const PUBLIC_LISTING_SQL = `p.status = 'AVAILABLE' AND p.approved_at IS N
 
 /** Statuts qu'une personne liée à l'annonce peut encore consulter. */
 const PARTICIPANT_STATUSES = new Set(["RESERVED", "RENTED", "SOLD"]);
+
+/** États de lien qui donnent accès (voir l'en-tête). */
+export const LINK_RULES = {
+  rentalActive: ["PENDING", "ACTIVE"],
+  rentalCompletedGraceDays: 90,
+  offer: ["PENDING", "ACCEPTED", "DEPOSIT_PAID", "CLOSED"],
+  application: ["PENDING", "ACCEPTED"],
+} as const;
+
+/** Date (AAAA-MM-JJ) avant laquelle une location terminée ne donne plus accès. */
+function completedCutoff(now: Date): string {
+  const d = new Date(now.getTime() - LINK_RULES.rentalCompletedGraceDays * 86_400_000);
+  return d.toISOString().slice(0, 10);
+}
 
 export interface ListingVisibilityRow {
   id: string;
@@ -49,6 +68,7 @@ export function isPubliclyVisible(row: Pick<ListingVisibilityRow, "status" | "ap
 export async function canViewListing(
   row: ListingVisibilityRow,
   viewer: ListingViewer | null,
+  now: Date = new Date(),
 ): Promise<boolean> {
   if (isPubliclyVisible(row)) return true;
   if (!viewer) return false;
@@ -62,11 +82,33 @@ export async function canViewListing(
 
   if (!PARTICIPANT_STATUSES.has(row.status)) return false;
 
+  const head = { count: "exact" as const, head: true };
   const linked = await Promise.all([
-    admin.from("rentals").select("id", { count: "exact", head: true }).eq("property_id", row.id).eq("tenant_id", viewer.id),
-    admin.from("property_offers").select("id", { count: "exact", head: true }).eq("property_id", row.id).eq("buyer_id", viewer.id),
-    admin.from("rental_applications").select("id", { count: "exact", head: true }).eq("property_id", row.id).eq("tenant_id", viewer.id),
-    admin.from("visit_requests").select("id", { count: "exact", head: true }).eq("property_id", row.id).eq("tenant_id", viewer.id),
+    admin
+      .from("rentals")
+      .select("id", head)
+      .eq("property_id", row.id)
+      .eq("tenant_id", viewer.id)
+      .in("status", [...LINK_RULES.rentalActive]),
+    admin
+      .from("rentals")
+      .select("id", head)
+      .eq("property_id", row.id)
+      .eq("tenant_id", viewer.id)
+      .eq("status", "COMPLETED")
+      .gte("end_date", completedCutoff(now)),
+    admin
+      .from("property_offers")
+      .select("id", head)
+      .eq("property_id", row.id)
+      .eq("buyer_id", viewer.id)
+      .in("status", [...LINK_RULES.offer]),
+    admin
+      .from("rental_applications")
+      .select("id", head)
+      .eq("property_id", row.id)
+      .eq("tenant_id", viewer.id)
+      .in("status", [...LINK_RULES.application]),
   ]);
   return linked.some((r) => (r.count ?? 0) > 0);
 }

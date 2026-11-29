@@ -15,7 +15,18 @@ swapon /swapfile2 2>/dev/null || true
 # L'application reste en ligne pendant le build (pas de coupure) : la swap
 # supplémentaire absorbe le pic mémoire. Build en priorité basse.
 rm -rf /opt/kaza-build && mkdir -p /opt/kaza-build && cd /opt/kaza-build
-aws s3 cp "$SOURCE_S3" source.zip --only-show-errors
+# Téléchargement avec nouvelles tentatives et contrôle de taille
+# (SOURCE_SIZE fourni par deploy-from-local.sh ; facultatif).
+ok=0
+for i in 1 2 3; do
+  if aws s3 cp "$SOURCE_S3" source.zip --only-show-errors \
+     && { [ -z "${SOURCE_SIZE:-}" ] || [ "$(stat -c %s source.zip)" = "$SOURCE_SIZE" ]; }; then
+    ok=1; break
+  fi
+  echo "téléchargement $i/3 de l'archive échoué" >&2
+  sleep 5
+done
+[ "$ok" = 1 ] || { echo "ERREUR : archive source introuvable ou incomplète" >&2; exit 1; }
 python3 -m zipfile -e source.zip src
 cd src
 DOCKER_BUILDKIT=1 nice -n 10 docker build --build-arg SITE_URL="$SITE_URL" -t "kaza-web:$TAG" -t kaza-web:latest .
