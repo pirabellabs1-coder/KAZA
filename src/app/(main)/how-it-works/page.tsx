@@ -40,10 +40,10 @@ const securityPillars = [
   },
   {
     icon: "Wallet",
-    title: "Paiement après visite",
+    title: "Escrow sécurisé",
     description:
-      "Visitez, échangez sur la messagerie Kaabo et signez le bail avant tout versement de caution ou de loyer.",
-    metric: "Rien à payer avant la visite",
+      "Vos fonds (caution, premier loyer) sont bloqués sur un compte séquestre chiffré et libérés uniquement après la remise effective des clés.",
+    metric: "Fonds 100 % protégés",
   },
   {
     icon: "FileSignature",

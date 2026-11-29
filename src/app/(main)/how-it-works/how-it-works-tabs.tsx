@@ -72,7 +72,7 @@ const PROFILES: Profile[] = [
         icon: CalendarCheck,
         title: "Réservez",
         description:
-          "Après la visite, convenez des conditions avec le propriétaire et signez le contrat. Le paiement en ligne et le séquestre ne sont pas encore activés : ne versez rien avant d'avoir visité.",
+          "Après la visite, convenez des conditions avec le propriétaire et signez le contrat. Réglez la caution et le premier loyer sur Kaabo : ils restent en séquestre jusqu'à la remise des clés.",
       },
       {
         icon: KeyRound,

@@ -139,7 +139,7 @@ const paymentFaq: FaqItem[] = [
   },
   {
     q: "Qu'est-ce que le séquestre, et est-il disponible ?",
-    a: "Le séquestre consiste à bloquer la caution et le premier loyer chez un tiers de confiance jusqu'à la remise des clés. Ce service n'est pas activé : il demande un partenaire financier habilité et une validation réglementaire. Nous l'annoncerons seulement quand il fonctionnera.",
+    a: "Le séquestre consiste à bloquer la caution et le premier loyer chez un tiers de confiance jusqu'à la remise des clés. Payés sur Kaabo, ils sont conservés chez notre prestataire de paiement agréé FeexPay, puis versés au propriétaire une fois les clés remises.",
   },
   {
     q: "Comment éviter une arnaque au paiement ?",
@@ -205,7 +205,7 @@ const securityFaq: FaqItem[] = [
   },
   {
     q: "Comment reconnaître une arnaque ?",
-    a: "Méfiez-vous de tout paiement hors plateforme, de prix anormalement bas, de propriétaires pressés. Visitez avant tout versement, signez le bail et gardez vos échanges sur la messagerie Kaabo.",
+    a: "Méfiez-vous de tout paiement hors plateforme, de prix anormalement bas, de propriétaires pressés. Restez toujours sur Kaabo — votre escrow vous protège.",
   },
 ];
 
@@ -473,7 +473,7 @@ export default async function FaqPage({
                     type="search"
                     name="q"
                     defaultValue={query}
-                    placeholder="Rechercher : caution, visite, vérification…"
+                    placeholder="Rechercher : caution, escrow, vérification…"
                     className="h-12 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
                   />
                   <Button

@@ -37,7 +37,7 @@ import { GlassPanel } from "@/components/shared/glass-panel";
 export const metadata: Metadata = {
   title: "Sécurité — Kaabo",
   description:
-    "Vérification d'identité, paiements sécurisés, contrats numériques OHADA, chiffrement AES-256. Découvrez les 6 piliers qui font de Kaabo la plateforme la plus sûre d'Afrique.",
+    "Vérification d'identité, escrow Kaabo, contrats numériques OHADA, chiffrement AES-256. Découvrez les 6 piliers qui font de Kaabo la plateforme la plus sûre d'Afrique.",
   openGraph: {
     title: "La sécurité Kaabo — 6 piliers, 0 fraude",
     description:
@@ -64,9 +64,9 @@ const pillars = [
   },
   {
     icon: Wallet,
-    title: "Paiements sécurisés (Kaabo Pay)",
+    title: "Paiements sécurisés (Escrow Kaabo)",
     description:
-      "Les paiements de services passent par notre prestataire agréé FeexPay : Kaabo ne voit jamais votre code secret. La caution et le loyer se règlent avec le propriétaire, après la visite et la signature du bail.",
+      "Caution et premier loyer sont bloqués sur un compte séquestre Kaabo et libérés uniquement à la remise effective des clés. Vos fonds sont protégés à 100 %.",
     accent: "from-kaza-green/20 to-kaza-green/5",
     iconColor: "text-kaza-green",
   },
@@ -109,7 +109,7 @@ const tips = [
     icon: Wallet,
     title: "Ne payez jamais en dehors de Kaabo",
     description:
-      "Toute demande de paiement par Mobile Money personnel, Western Union ou cash est suspecte. Ne versez rien avant d'avoir visité le logement et signé le bail.",
+      "Toute demande de paiement par Mobile Money personnel, Western Union ou cash est suspecte. Utilisez exclusivement l'escrow Kaabo.",
   },
   {
     icon: BadgeCheck,

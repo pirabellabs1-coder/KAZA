@@ -69,9 +69,9 @@ const whyKaza = [
   },
   {
     icon: "Wallet",
-    title: "Séquestre (à venir)",
+    title: "Séquestre",
     description:
-      "Bloquer la caution et le premier loyer chez un tiers jusqu'à la remise des clés : ce service n'est pas encore activé.",
+      "La caution et le premier loyer payés sur Kaabo sont conservés chez notre prestataire de paiement, puis vous sont versés à la remise des clés.",
     metric: "0 impayé sur la caution",
   },
   {

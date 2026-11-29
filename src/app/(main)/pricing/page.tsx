@@ -135,7 +135,7 @@ const comparison: ComparisonRow[] = [
   { feature: "Vérification d'identité", tenant: true, starter: true, pro: true },
   { feature: "Visites virtuelles 360°", tenant: true, starter: true, pro: true },
   { feature: "Contrats numériques signés", tenant: true, starter: true, pro: true },
-  { feature: "Séquestre caution et 1er loyer (à venir)", tenant: false, starter: false, pro: false },
+  { feature: "Escrow / séquestre sécurisé", tenant: true, starter: true, pro: true },
   { feature: "Encaissement automatique", tenant: "—", starter: true, pro: true },
   { feature: "Dashboard analytics", tenant: "—", starter: "De base", pro: "Avancé" },
   { feature: "Mise en avant des annonces", tenant: "—", starter: false, pro: true },
@@ -166,7 +166,7 @@ const pricingFaq = [
   },
   {
     q: "Que se passe-t-il si mon locataire ne paie pas ?",
-    a: "Aucune commission n'est facturée tant que le loyer n'est pas effectivement perçu. Les relances automatiques de Kaabo vous aident à suivre les paiements.",
+    a: "Aucune commission n'est facturée tant que le loyer n'est pas effectivement perçu. Notre système d'escrow et de relances automatiques protège vos revenus.",
   },
   {
     q: "Puis-je tester Kaabo avant de m'engager ?",
