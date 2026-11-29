@@ -89,7 +89,7 @@ export async function subscribeToPlan(
   // moyens passent par un paiement confirmé par le prestataire (webhook) et
   // ne doivent jamais créer d'abonnement actif ici sans encaissement.
   if (priceFcfa > 0 && !isWalletPayment) {
-    return { success: false, error: "INTERNAL" };
+    return { success: false, error: "WALLET_REQUIRED" };
   }
 
   // 2) Si paiement au solde Kaabo et plan payant : DÉBITE D'ABORD, de façon

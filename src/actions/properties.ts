@@ -26,6 +26,7 @@ import {
 } from "@/validators/property";
 
 import type { ActionResult } from "./notifications";
+import { awardListingPointsOnce } from "@/lib/points/award";
 
 // TODO: type manquant - `Database` (src/types/supabase.ts) ne declare pas
 // `Relationships: []` sur chaque table, ce qui fait collapser Insert/Update
@@ -246,9 +247,12 @@ export async function createProperty(
     metadata: { property_id: data.id },
   });
 
-  // Points Kaabo : attribués à la première validation par la modération
-  // (approveProperty), pas à la création — sinon créer puis supprimer des
-  // annonces fabriquerait des points convertibles.
+  // Points Kaabo : attribués à la première validation (ici en cas
+  // d'auto-approbation, sinon par approveProperty), jamais à une annonce en
+  // attente — sinon créer puis supprimer des annonces fabriquerait des points.
+  if (initialStatus === "AVAILABLE") {
+    await awardListingPointsOnce(user.id, data.id, parsed.data.title ?? "bien");
+  }
 
   // Webhook : notifie les endpoints abonnés (best-effort, non bloquant).
   await dispatchWebhookEvent("property.created", {

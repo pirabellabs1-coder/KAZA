@@ -474,12 +474,15 @@ export async function markPropertySold(offerId: string): Promise<ActionResult> {
 
   // Offre → CLOSED. Passage d'état conditionnel : seul l'appel qui l'obtient
   // poursuit (deux clics simultanés ne créditent pas deux fois le vendeur).
-  const { data: closedRows } = await admin
+  const { data: closedRows, error: closeErr } = await admin
     .from("property_offers")
     .update({ status: "CLOSED", closed_at: new Date().toISOString() })
     .eq("id", offerId)
     .eq("status", "DEPOSIT_PAID")
     .select("id");
+  if (closeErr) {
+    return { success: false, error: "Impossible de finaliser la vente." };
+  }
   if (!closedRows || (closedRows as unknown[]).length === 0) {
     return { success: false, error: "Cette vente a déjà été traitée." };
   }
@@ -662,7 +665,7 @@ export async function cancelReservation(
     return { success: false, error: "Impossible d'annuler la réservation." };
   }
   if (!cancelledRows || (cancelledRows as unknown[]).length === 0) {
-    return { success: false, error: "Cette réservation a déjà été annulée." };
+    return { success: false, error: "Cette réservation a déjà été traitée." };
   }
 
   // Remboursement de l'acompte au wallet de l'acheteur (idempotent).

@@ -54,3 +54,30 @@ export async function awardPoints(
     console.error("[points/award]", type, err);
   }
 }
+
+/**
+ * +250 points pour une annonce, une seule fois par annonce (première
+ * validation, par la modération ou par auto-approbation). L'index unique
+ * partiel de 00079 garantit l'unicité même en cas d'appels simultanés.
+ */
+export async function awardListingPointsOnce(
+  ownerId: string | null | undefined,
+  propertyId: string,
+  title: string,
+): Promise<void> {
+  if (!ownerId) return;
+  try {
+    const admin = createAdminClient() as unknown as SupabaseClient;
+    const { count, error } = await admin
+      .from("kaza_points_transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "PROPERTY_LISTED")
+      .contains("metadata", { property_id: propertyId });
+    if (error || count) return;
+    await awardPoints(ownerId, "PROPERTY_LISTED", `Annonce publiée — ${title}`, 250, {
+      property_id: propertyId,
+    });
+  } catch (err) {
+    console.error("[points/award] listing", err);
+  }
+}

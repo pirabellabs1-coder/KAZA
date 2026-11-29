@@ -41,5 +41,12 @@ BEGIN; SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub', 
 INSERT INTO properties (owner_id, title, price, property_type, status) VALUES (:'owner', 'TEST-GUARD création', 1, 'STUDIO', 'AVAILABLE'); RESET ROLE;
 INSERT INTO r SELECT '8 création en ligne', status, approved_at IS NOT NULL FROM properties WHERE title = 'TEST-GUARD création'; COMMIT;
 
+-- 9) Masquée par la modération (validation retirée), puis remise en ligne par
+--    le propriétaire : l'annonce doit rester hors ligne (PENDING_REVIEW).
+UPDATE properties SET status = 'UNAVAILABLE', approved_at = NULL WHERE id = :'p1';
+BEGIN; SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub', :'owner', true);
+UPDATE properties SET status = 'AVAILABLE' WHERE id = :'p1'; RESET ROLE;
+INSERT INTO r SELECT '9 masquée puis republiée', status, approved_at IS NOT NULL FROM properties WHERE id = :'p1'; COMMIT;
+
 SELECT * FROM r ORDER BY cas;
 DELETE FROM properties WHERE title LIKE 'TEST-GUARD%';

@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 
 // =============================================================================
 // Kaabo - Resend email helper
@@ -55,38 +56,46 @@ export async function sendEmail(
     return { success: true, id: 'dev-' + Date.now().toString(36) };
   }
 
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: recipients,
-        subject,
-        html,
-        // Les réponses arrivent dans la boîte de contact, pas sur « noreply ».
-        reply_to: process.env.NOTIFICATIONS_CONTACT_EMAIL ?? 'contact@immo-kaabo.com',
-      }),
-    });
+  const body = JSON.stringify({
+    from,
+    to: recipients,
+    subject,
+    html,
+    // Les réponses arrivent dans la boîte de contact, pas sur « noreply ».
+    reply_to: process.env.NOTIFICATIONS_CONTACT_EMAIL ?? 'contact@immo-kaabo.com',
+  });
+  // Même e-mail = même clé : Resend ignore les doublons pendant 24 h, ce qui
+  // rend les nouvelles tentatives sans risque d'envoi multiple.
+  const idempotencyKey = createHash('sha256').update(body).digest('hex').slice(0, 48);
 
-    const json = (await res.json().catch(() => ({}))) as
-      | ResendSuccessResponse
-      | ResendErrorResponse;
+  let lastError = 'Unknown Resend error';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, attempt * 800));
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
 
-    if (!res.ok) {
-      const message =
-        (json as ResendErrorResponse).message ?? `Resend HTTP ${res.status}`;
-      console.error('[resend] error:', message);
-      return { success: false, error: message };
+      const json = (await res.json().catch(() => ({}))) as
+        | ResendSuccessResponse
+        | ResendErrorResponse;
+
+      if (res.ok) return { success: true, id: (json as ResendSuccessResponse).id };
+
+      lastError = (json as ResendErrorResponse).message ?? `Resend HTTP ${res.status}`;
+      // Erreur définitive (adresse invalide, clé refusée…) : inutile d'insister.
+      if (res.status !== 429 && res.status < 500) break;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'Unknown Resend error';
     }
-
-    return { success: true, id: (json as ResendSuccessResponse).id };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown Resend error';
-    console.error('[resend] fetch error:', message);
-    return { success: false, error: message };
   }
+  console.error('[resend] error:', lastError);
+  return { success: false, error: lastError };
 }

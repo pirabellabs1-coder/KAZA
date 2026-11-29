@@ -325,6 +325,7 @@ export async function cancelVisit(id: string): Promise<ActionResult<VisitRequest
     .from("visit_requests")
     .update({ status: "CANCELLED" })
     .eq("id", id)
+    .in("status", ["PENDING", "CONFIRMED"])
     .select()
     .single();
 

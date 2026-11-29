@@ -24,7 +24,7 @@ import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { writeAuditLog } from "@/lib/audit/write-log";
 import { notifyUser } from "@/lib/notifications/events";
-import { awardPoints } from "@/lib/points/award";
+import { awardListingPointsOnce, awardPoints } from "@/lib/points/award";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 
@@ -180,22 +180,11 @@ export async function approveProperty(
 
   // Points Kaabo (+250) : une seule fois par annonce, à sa première validation.
   const approved = (approvedRows as { owner_id: string; title: string | null }[] | null)?.[0];
-  if (approved?.owner_id) {
-    const { count } = await adminDb
-      .from("kaza_points_transactions")
-      .select("id", { count: "exact", head: true })
-      .eq("type", "PROPERTY_LISTED")
-      .contains("metadata", { property_id: input.propertyId });
-    if (!count) {
-      await awardPoints(
-        approved.owner_id,
-        "PROPERTY_LISTED",
-        `Annonce publiée — ${approved.title ?? input.propertyTitle}`,
-        250,
-        { property_id: input.propertyId },
-      );
-    }
-  }
+  await awardListingPointsOnce(
+    approved?.owner_id,
+    input.propertyId,
+    approved?.title ?? input.propertyTitle,
+  );
 
   const subject = `Annonce publiée : ${input.propertyTitle}`;
   const html = layout(
@@ -250,7 +239,9 @@ export async function rejectProperty(
   const adminDb = createAdminClient() as unknown as SupabaseClient;
   await adminDb
     .from("properties")
-    .update({ status: "DRAFT" })
+    // approved_at effacé : le propriétaire ne peut pas remettre en ligne
+    // une annonce rejetée sans nouvelle validation (garde-fou 00078).
+    .update({ status: "DRAFT", approved_at: null })
     .eq("id", input.propertyId);
 
   const subject = `Annonce rejetée : ${input.propertyTitle}`;
@@ -796,7 +787,13 @@ export async function adminSetPropertyHidden(
 
   const { error } = await adminDb
     .from("properties")
-    .update({ status: hide ? "UNAVAILABLE" : "AVAILABLE" })
+    // Masquage : validation retirée (le propriétaire ne peut pas annuler la
+    // décision). Réaffichage : vaut validation par l'administration.
+    .update(
+      hide
+        ? { status: "UNAVAILABLE", approved_at: null }
+        : { status: "AVAILABLE", approved_at: new Date().toISOString() },
+    )
     .eq("id", propertyId);
   if (error) {
     return { success: false, error: "Impossible de modifier l'annonce." };
