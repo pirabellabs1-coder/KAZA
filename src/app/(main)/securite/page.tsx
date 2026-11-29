@@ -41,7 +41,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "La sécurité Kaabo — 6 piliers, 0 fraude",
     description:
-      "KYC, escrow, signature électronique, chiffrement bout-en-bout, modération humaine et conformité APDP.",
+      "Vérification d'identité, modération humaine des annonces, double authentification, données chiffrées et position des logements protégée.",
     type: "website",
   },
 };
@@ -156,7 +156,7 @@ const incidentSteps = [
     icon: Headphones,
     title: "Médiation Kaabo",
     description:
-      "Notre équipe litiges contacte les deux parties sous 24 h, examine les preuves et propose une résolution amiable équitable.",
+      "Notre équipe contacte les deux parties, examine les éléments transmis et propose une résolution amiable. Elle ne remplace ni un avocat ni un tribunal.",
   },
   {
     number: "03",
@@ -217,7 +217,7 @@ export default function SecuritePage() {
               est notre priorité
             </h1>
             <p className="mx-auto mt-6 max-w-3xl text-lg text-white/80 sm:text-xl">
-              KYC obligatoire, escrow garanti, contrats numériques OHADA,
+              Vérification d&apos;identité, annonces relues, contrats numériques,
               chiffrement AES-256, modération humaine et conformité APDP.
               <br />
               Six piliers qui font de Kaabo une plateforme immobilière sûre,
@@ -445,7 +445,7 @@ export default function SecuritePage() {
                 Vous suspectez un incident de sécurité ?
               </h2>
               <p className="mx-auto mt-4 max-w-2xl text-base text-white/85 sm:text-lg">
-                Notre équipe sécurité traite chaque alerte sous 24 heures.
+                Notre équipe examine chaque signalement, les jours ouvrés.
                 N&apos;hésitez jamais à nous contacter, même en cas de doute.
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

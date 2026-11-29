@@ -35,7 +35,7 @@ const securityPillars = [
     icon: "ShieldCheck",
     title: "Vérification d'identité",
     description:
-      "Chaque utilisateur est vérifié par KYC (pièce d'identité + selfie biométrique). Vous ne traitez qu'avec des profils réels et authentifiés.",
+      "Chaque utilisateur peut faire vérifier sa pièce d'identité par notre équipe. Un badge signale les profils dont l'identité a été contrôlée.",
     metric: "100 % comptes vérifiés",
   },
   {

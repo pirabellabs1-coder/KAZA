@@ -130,7 +130,7 @@ const PRIVILEGES_DETAILS = [
   {
     icon: Headphones,
     title: "Support VIP",
-    text: "Chat, WhatsApp ou appel direct. Notre équipe Plus traite vos demandes en priorité par rapport à la file standard.",
+    text: "Notre équipe traite vos demandes en priorité par rapport à la file standard.",
   },
   {
     icon: ShieldCheck,

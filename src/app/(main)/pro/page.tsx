@@ -37,7 +37,7 @@ import { ProDemoForm } from "./pro-demo-form";
 export const metadata: Metadata = {
   title: "Kaabo Pro — Solution premium pour agences immobilières",
   description:
-    "Kaabo Pro : plateforme PropTech enterprise pour les agences immobilières en Afrique de l'Ouest. Multi-utilisateurs, analytics, API, support 24/7 et white-label.",
+    "Kaabo Pro : plateforme PropTech enterprise pour les agences immobilières en Afrique de l'Ouest. Multi-utilisateurs, statistiques, équipe et mandats.",
   alternates: { canonical: "/pro" },
   openGraph: {
     title: "Kaabo Pro — la solution PropTech pour les agences immobilières",
@@ -102,9 +102,9 @@ const proFeatures: ProFeature[] = [
   },
   {
     icon: Headphones,
-    title: "Support dédié 24/7",
+    title: "Support dédié",
     description:
-      "Un gestionnaire de compte attitré, joignable par WhatsApp, email et téléphone, jour comme nuit.",
+      "Un interlocuteur attitré pour votre agence, joignable par e-mail et téléphone aux heures ouvrées.",
     metric: "Réponse < 1h",
     variant: "navy",
   },
@@ -145,7 +145,7 @@ const proPlans: ProPlan[] = [
       "Jusqu'à 50 annonces actives",
       "5 utilisateurs inclus",
       "Tableau de bord agence",
-      "Support email sous 24h",
+      "Support par e-mail",
       "Export CSV mensuel",
     ],
     ctaLabel: "Commencer Starter",
@@ -203,7 +203,7 @@ const proComparison: ProComparisonRow[] = [
   { feature: "Mise en avant annonces", starter: false, pro: "5 / mois", enterprise: "Illimité" },
   { feature: "API REST + webhooks", starter: false, pro: true, enterprise: true },
   { feature: "Permissions granulaires", starter: false, pro: true, enterprise: true },
-  { feature: "Support prioritaire", starter: "Email 24h", pro: "Chat 4h", enterprise: "24/7 < 1h" },
+  { feature: "Support prioritaire", starter: "E-mail", pro: "Prioritaire", enterprise: "Interlocuteur dédié" },
   { feature: "Gestionnaire dédié", starter: false, pro: false, enterprise: true },
   { feature: "White-label complet", starter: false, pro: false, enterprise: true },
   { feature: "SLA contractuel 99,9%", starter: false, pro: false, enterprise: true },
@@ -265,7 +265,7 @@ const PRO_FAQ = [
   },
   {
     q: "Y a-t-il un engagement contractuel ?",
-    a: "Les plans Starter et Pro sont sans engagement (résiliables à tout moment). Le plan Enterprise s'accompagne d'un contrat annuel avec SLA garanti à 99,9% et conditions négociables.",
+    a: "Les plans Starter et Pro sont sans engagement (résiliables à tout moment). Le plan Enterprise s'accompagne d'un contrat annuel dont les engagements de service sont définis au contrat.",
   },
   {
     q: "Le white-label est-il vraiment personnalisable ?",
@@ -677,7 +677,7 @@ export default function ProPage() {
                     <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-kaza-green/20 text-kaza-green">
                       <Check className="size-3.5" />
                     </span>
-                    Devis et plan de migration sous 48h
+                    Devis et plan de migration sur demande
                   </li>
                   <li className="flex items-start gap-3">
                     <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-kaza-green/20 text-kaza-green">

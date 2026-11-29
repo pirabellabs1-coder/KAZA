@@ -43,7 +43,7 @@ import { GlassPanel } from "@/components/shared/glass-panel";
 export const metadata: Metadata = {
   title: "Guide complet du propriétaire — Kaabo",
   description:
-    "Le guide premium pour publier, louer et gérer votre bien sur Kaabo. Locataires vérifiés, escrow garanti, contrats numériques OHADA, support 24/7.",
+    "Le guide pour publier, louer et gérer votre bien sur Kaabo : annonce relue avant publication, vérification d'identité, contrats numériques.",
   openGraph: {
     title: "Guide du propriétaire — Kaabo",
     description:
@@ -64,14 +64,14 @@ const whyKaza = [
     icon: "ShieldCheck",
     title: "Locataires vérifiés",
     description:
-      "KYC obligatoire : pièce d'identité, selfie biométrique, OTP. Vous ne traitez qu'avec des profils réels et solvables.",
+      "Chaque utilisateur peut faire vérifier sa pièce d'identité par notre équipe ; un badge signale les profils vérifiés. Kaabo ne garantit pas la solvabilité d'un candidat.",
     metric: "100 % des dossiers vérifiés",
   },
   {
     icon: "Wallet",
-    title: "Escrow garanti",
+    title: "Séquestre (à venir)",
     description:
-      "Caution et premier loyer bloqués sur compte séquestre Kaabo, libérés à la remise effective des clés.",
+      "Bloquer la caution et le premier loyer chez un tiers jusqu'à la remise des clés : ce service n'est pas encore activé.",
     metric: "0 impayé sur la caution",
   },
   {
@@ -86,7 +86,7 @@ const whyKaza = [
     title: "Analytics avancées",
     description:
       "Tableau de bord avec vues, visites, taux de conversion. Pilotez vos annonces comme un pro.",
-    metric: "Données en temps réel",
+    metric: "Statistiques de vos annonces",
   },
   {
     icon: "MessagesSquare",
@@ -120,7 +120,7 @@ const timelineSteps = [
     duration: "5 min",
     title: "Publiez votre annonce",
     description:
-      "Wizard guidé : photos, description, prix, équipements, géolocalisation. Validation par notre équipe sous 24 h.",
+      "Wizard guidé : photos, description, prix, équipements, géolocalisation. Votre annonce est relue par notre équipe avant sa mise en ligne.",
     href: "/owner/properties/new",
     cta: "Publier une annonce",
     icon: Megaphone,
@@ -140,7 +140,7 @@ const timelineSteps = [
     duration: "10 min",
     title: "Signez le contrat et percevez vos loyers",
     description:
-      "Bail OHADA généré et signé électroniquement. Encaissement automatique chaque mois via Mobile Money.",
+      "Contrat de bail généré en PDF à partir de modèles, à signer par les deux parties. L'encaissement en ligne des loyers n'est pas encore activé.",
     href: null,
     cta: null,
     icon: Handshake,
@@ -202,7 +202,7 @@ const legalFaq = [
   },
   {
     q: "Combien puis-je demander en dépôt de garantie ?",
-    a: "L'usage au Bénin est de 1 à 3 mois de loyer hors charges pour les locations vides, et jusqu'à 2 mois pour les meublées. Kaabo recommande 2 mois maximum pour rester compétitif et facilite la sécurisation via son escrow.",
+    a: "L'usage au Bénin est de 1 à 3 mois de loyer hors charges pour les locations vides, et jusqu'à 2 mois pour les meublées. Ces usages sont indicatifs : vérifiez la règle applicable à votre bail.",
   },
   {
     q: "Puis-je augmenter le loyer en cours de bail ?",
@@ -241,7 +241,7 @@ export default function GuideProprietairePage() {
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-white/80 sm:text-xl">
               Tout pour publier, louer et gérer votre bien en toute sérénité.
-              Locataires vérifiés, escrow garanti, contrats OHADA et support
+              Annonces relues, identités vérifiées sur demande, contrats numériques et support
               dédié — Kaabo s&apos;occupe du reste.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -550,7 +550,7 @@ export default function GuideProprietairePage() {
             </span>
             <span className="flex items-center gap-2">
               <Headphones className="size-4" />
-              Support 24/7
+              Support par e-mail
             </span>
             <span className="flex items-center gap-2">
               <ShieldCheck className="size-4" />
