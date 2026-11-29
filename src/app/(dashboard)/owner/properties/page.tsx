@@ -52,9 +52,11 @@ const STATUS_LABELS: Record<string, string> = {
   AVAILABLE: "Disponible",
   RENTED: "Loué",
   DRAFT: "Brouillon",
-  RESERVED: "Réservé",
-  OFF_MARKET: "Hors marché",
+  PENDING_REVIEW: "En attente de validation",
+  UNAVAILABLE: "Hors marché",
   ARCHIVED: "Archivé",
+  RESERVED: "Réservé",
+  SOLD: "Vendu",
 };
 
 const STATUS_COLORS: Record<string, string> = {
