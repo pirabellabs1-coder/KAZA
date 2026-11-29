@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
@@ -49,13 +49,8 @@ export default async function AdminLayout({
     notFound();
   }
 
-  // Double authentification obligatoire pour l'administration : tant qu'elle
-  // n'est pas activée, l'administrateur est envoyé vers son activation.
-  const supabaseMfa = await createClient();
-  const { data: factors } = await supabaseMfa.auth.mfa.listFactors();
-  if (!factors?.totp?.length) {
-    redirect("/settings/security?admin2fa=1");
-  }
+  // Double authentification : recommandée mais non imposée (décision du
+  // fondateur, 29/11). Si elle est activée, le portail exige le code.
 
   const adminDisplay = {
     firstName: user.firstName,

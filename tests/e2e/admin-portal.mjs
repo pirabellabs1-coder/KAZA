@@ -61,8 +61,11 @@ try {
       await mfa.first().fill(totp(secret));
       await page.click('button[type="submit"]');
     }
+    // Attendre la fin réelle de la connexion (redirection hors de la page de
+    // connexion), sinon la page suivante part sans session.
+    const startPath = new URL(url).pathname;
+    await page.waitForURL((u) => u.pathname !== startPath, { timeout: 60_000 }).catch(() => {});
     await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1500);
     return page;
   };
 
@@ -85,12 +88,13 @@ try {
   const qc = await q.content();
   check("portail, compte non admin → message générique (identique à un mauvais mot de passe)", generic && !qc.includes("Accès réservé aux administrateurs.") && q.url().includes(PORTAL));
 
-  // Administrateur SANS double authentification (locataire passé ADMIN en local).
+  // Administrateur SANS double authentification (locataire passé ADMIN en local) :
+  // la double authentification est recommandée, pas imposée (décision du 29/11).
   sql(`update users set role='ADMIN' where email='${tenantEmail}'`);
+  await new Promise((res) => setTimeout(res, 65_000)); // cache de rôle du proxy
   p = await login(tenantEmail, E.E2E_TENANT_PASSWORD, null, `${BASE}${PORTAL}`);
-  await p.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
-  check("admin sans 2FA → envoyé vers l'activation", p.url().includes("/settings/security") && p.url().includes("admin2fa=1"), p.url());
-  check("page d'activation : message explicite", (await p.content()).includes("exige la double authentification"));
+  resp = await p.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
+  check("admin sans 2FA → /admin accessible", resp?.status() === 200 && p.url().endsWith("/admin"), `${resp?.status()} ${p.url()}`);
 
   // Administrateur AVEC double authentification (propriétaire passé ADMIN en local).
   sql(`update users set role='ADMIN' where email='${ownerEmail}'`);
