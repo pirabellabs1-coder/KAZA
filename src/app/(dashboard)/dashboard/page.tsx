@@ -1197,9 +1197,11 @@ async function AdminOverview({ firstName }: { firstName: string }) {
         />
         <StatsCard
           title="Revenus 30j"
-          value={formatFcfaShort(stats.totalRevenue30d)}
+          value={
+            stats.totalRevenue30d === null ? "—" : formatFcfaShort(stats.totalRevenue30d)
+          }
           icon={TrendingUp}
-          subtitle="Paiements encaissés"
+          subtitle="Commissions, abonnements, boosts"
         />
         <StatsCard
           title="Vérifications en attente"
