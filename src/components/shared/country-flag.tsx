@@ -150,7 +150,19 @@ function FlagFallback() {
   );
 }
 
+/** Congo — diagonale vert / jaune / rouge. */
+function FlagCG() {
+  return (
+    <svg viewBox="0 0 3 2" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+      <rect width="3" height="2" fill="#FBDE4A" />
+      <polygon points="0,0 2,0 0,2" fill="#009543" />
+      <polygon points="3,0 3,2 1,2" fill="#DC241F" />
+    </svg>
+  );
+}
+
 const FLAG_COMPONENTS: Record<string, () => JSX.Element> = {
+  CG: FlagCG,
   BJ: FlagBJ,
   CI: FlagCI,
   SN: FlagSN,

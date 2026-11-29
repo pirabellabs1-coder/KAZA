@@ -16,7 +16,7 @@ import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
-import { createPayment } from "@/lib/payments";
+import { createCardCheckout, createPayment } from "@/lib/payments";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 import { walletDebit, walletRefund } from "@/lib/wallet/spend";
 
@@ -228,6 +228,64 @@ export async function initiateWalletTopUp(
       success: false,
       error: err instanceof Error ? err.message : "Erreur lors de la recharge.",
     };
+  }
+}
+
+/**
+ * Recharge du solde par carte bancaire (Visa / Mastercard) : renvoie l'adresse
+ * de la page sécurisée FeexPay. Au retour, /paiement/retour vérifie le statut
+ * auprès du prestataire avant de créditer le solde.
+ */
+export async function initiateWalletTopUpCard(
+  amount: number,
+): Promise<{ success: boolean; checkoutUrl?: string; error?: string }> {
+  if (!escrowLive()) return { success: false, error: "La recharge du solde n'est pas encore disponible." };
+  const value = Math.round(Number(amount) || 0);
+  if (value < MIN_TOPUP) {
+    return { success: false, error: `Montant minimum : ${MIN_TOPUP.toLocaleString("fr-FR")} FCFA` };
+  }
+  if (value > MAX_TOPUP) return { success: false, error: "Montant trop élevé." };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Non authentifié" };
+
+  const admin = createAdminClient() as unknown as SupabaseClient;
+  const { data: payment, error: insertErr } = await admin
+    .from("payments")
+    .insert({
+      user_id: user.id,
+      rental_id: null,
+      amount: value,
+      payment_method: "CARD",
+      status: "PENDING",
+      purpose: "WALLET_TOPUP",
+    })
+    .select("id")
+    .single();
+  if (insertErr || !payment) return { success: false, error: "Impossible d'initier la recharge." };
+
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://immo-kaabo.com").replace(/\/$/, "");
+  try {
+    const result = await createCardCheckout({
+      amount: value,
+      currency: "XOF",
+      description: `Recharge du solde Kaabo — ${value.toLocaleString("fr-FR")} FCFA`,
+      customerEmail: user.email ?? "",
+      firstName: (user.user_metadata?.first_name as string | undefined) ?? undefined,
+      lastName: (user.user_metadata?.last_name as string | undefined) ?? undefined,
+      metadata: { user_id: user.id, kind: "wallet_topup", payment_id: payment.id },
+      returnUrl: `${site}/paiement/retour?p=${payment.id}`,
+      cancelUrl: `${site}/paiement/retour?p=${payment.id}&annule=1`,
+    });
+    await admin.from("payments").update({ transaction_id: result.providerPaymentId }).eq("id", payment.id);
+    return { success: true, checkoutUrl: result.checkoutUrl };
+  } catch (err) {
+    await admin.from("payments").update({ status: "FAILED" }).eq("id", payment.id);
+    console.error("[wallet] recharge carte:", err);
+    return { success: false, error: err instanceof Error ? err.message : "Paiement par carte indisponible." };
   }
 }
 

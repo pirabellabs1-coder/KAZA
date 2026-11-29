@@ -59,6 +59,10 @@ const CHANNELS: Record<string, string> = {
   "WAVE CI": "wave_ci",
   "TOGOCOM TG": "togocom_tg",
   "MOOV TG": "moov_tg",
+  "ORANGE BF": "orange_bf",
+  "MOOV BF": "moov_bf",
+  "WAVE BF": "wave_bf",
+  "MTN CG": "mtn_cg",
   "ORANGE SN": "orange_sn",
   "FREE SN": "free_sn",
   "WAVE SN": "wave_sn",
@@ -223,8 +227,8 @@ async function initCardCheckout(
     callback_info: callbackInfo(input),
     ...(siteUrl
       ? {
-          return_url: `${siteUrl}/tenant/payments/success`,
-          cancel_url: `${siteUrl}/tenant/payments/cancel`,
+          return_url: input.returnUrl ?? `${siteUrl}/tenant/payments/success`,
+          cancel_url: input.cancelUrl ?? `${siteUrl}/tenant/payments/cancel`,
         }
       : {}),
   };
