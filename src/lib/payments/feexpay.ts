@@ -33,8 +33,41 @@ import { dialCodeFor } from "./feexpay-countries";
 //   -> { status, amount, payer: { partyId } }  (source de verite autoritaire).
 // =============================================================================
 
-const BASE_URL =
-  process.env.FEEXPAY_API_BASE?.replace(/\/$/, "") ?? "https://api.feexpay.me";
+// API FeexPay v2 (docs.feexpay.me). L'ancienne adresse api.feexpay.me (v1) ne
+// répond plus. Une clé de test (« test_… ») vise automatiquement le bac à
+// sable, où aucun argent ne circule ; FEEXPAY_API_BASE permet de forcer.
+const LIVE_URL = "https://api-v2.feexpay.me";
+const SANDBOX_URL = "https://sandbox-api.feexpay.me";
+
+function baseUrl(apiKey: string): string {
+  const forced = process.env.FEEXPAY_API_BASE?.replace(/\/$/, "");
+  if (forced) return forced;
+  return /^test[_-]/i.test(apiKey) ? SANDBOX_URL : LIVE_URL;
+}
+
+/**
+ * Valeur « réseau » du catalogue Kaabo → canal de l'API v2
+ * (POST /api/transactions/public/requesttopay/{canal}).
+ */
+const CHANNELS: Record<string, string> = {
+  MTN: "mtn",
+  MOOV: "moov",
+  CELTIIS: "celtiis_bj",
+  "MTN CI": "mtn_ci",
+  "MOOV CI": "moov_ci",
+  "ORANGE CI": "orange_ci",
+  "WAVE CI": "wave_ci",
+  "TOGOCOM TG": "togocom_tg",
+  "MOOV TG": "moov_tg",
+  "ORANGE SN": "orange_sn",
+  "FREE SN": "free_sn",
+  "WAVE SN": "wave_sn",
+};
+
+/** Les métadonnées partent telles quelles dans `callback_info` (objet JSON). */
+function callbackInfo(input: { metadata?: Record<string, string>; rentalId?: string }): Record<string, string> {
+  return { ...(input.metadata ?? {}), ...(input.rentalId ? { custom_id: input.rentalId } : {}) };
+}
 
 function getConfig() {
   const apiKey = process.env.FEEXPAY_API_KEY;
@@ -100,25 +133,30 @@ async function requestToPay(
     );
   }
 
+  const channel = CHANNELS[(input.network ?? "").toUpperCase().trim()];
+  if (!channel) {
+    throw new PaymentProviderError(
+      "feexpay",
+      `Opérateur non pris en charge : ${input.network}.`,
+    );
+  }
+
   const body = {
-    phoneNumber: normalizePhone(input.customerPhone, input.countryCode),
-    amount: Math.round(input.amount),
-    reseau: input.network,
     shop: shopId,
-    first_name: input.metadata?.first_name || "Client Kaabo",
+    amount: Math.round(input.amount),
+    phoneNumber: normalizePhone(input.customerPhone, input.countryCode),
+    first_name: input.metadata?.first_name || undefined,
     email: input.customerEmail || undefined,
-    // callback_info est renvoye tel quel dans le webhook -> on y encode nos
-    // metadonnees (user_id, purpose, promo_code...).
-    callback_info: JSON.stringify(input.metadata ?? {}),
-    ...(input.rentalId ? { custom_id: input.rentalId } : {}),
+    callback_info: callbackInfo(input),
   };
 
   const res = await fetch(
-    `${BASE_URL}/api/transactions/requesttopay/integration`,
+    `${baseUrl(apiKey)}/api/transactions/public/requesttopay/${channel}`,
     {
       method: "POST",
       headers: buildHeaders(apiKey),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     },
   );
 
@@ -175,28 +213,29 @@ async function initCardCheckout(
   ).replace(/\/$/, "");
 
   const body = {
-    phone: input.customerPhone
-      ? normalizePhone(input.customerPhone, "BJ")
-      : undefined,
-    amount: Math.round(input.amount),
-    reseau: "VISA",
     shop: shopId,
+    amount: Math.round(input.amount),
+    currency: "XOF",
     first_name: input.firstName || input.metadata?.first_name || "Client",
     last_name: input.lastName || input.metadata?.last_name || "Kaabo",
     email: input.customerEmail || undefined,
-    country: "Benin",
-    currency: "XOF",
-    callback_info: JSON.stringify(input.metadata ?? {}),
-    ...(input.rentalId ? { custom_id: input.rentalId } : {}),
-    ...(siteUrl ? { return_url: `${siteUrl}/tenant/payments/success` } : {}),
+    phoneNumber: input.customerPhone ? `+${normalizePhone(input.customerPhone, "BJ")}` : undefined,
+    callback_info: callbackInfo(input),
+    ...(siteUrl
+      ? {
+          return_url: `${siteUrl}/tenant/payments/success`,
+          cancel_url: `${siteUrl}/tenant/payments/cancel`,
+        }
+      : {}),
   };
 
   const res = await fetch(
-    `${BASE_URL}/api/transactions/card/inittransact/integration`,
+    `${baseUrl(apiKey)}/api/transactions/public/requesttopay/init`,
     {
       method: "POST",
       headers: buildHeaders(apiKey),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     },
   );
 
@@ -210,7 +249,7 @@ async function initCardCheckout(
   }
 
   const json = (await res.json()) as FeexpayCreateResponse;
-  const url = json.url ?? json.payment_url;
+  const url = json.payment_url ?? json.url;
   const reference = json.transref ?? json.reference;
 
   if (!url || !reference) {
@@ -235,6 +274,7 @@ interface FeexpayStatusResponse {
   status?: string;
   amount?: number;
   reference?: string;
+  phone_number?: string;
   payer?: { partyId?: string } | null;
 }
 
@@ -249,8 +289,8 @@ async function getTransactionStatus(
   const { apiKey } = getConfig();
 
   const res = await fetch(
-    `${BASE_URL}/api/transactions/getrequesttopay/integration/${encodeURIComponent(reference)}`,
-    { method: "GET", headers: buildHeaders(apiKey) },
+    `${baseUrl(apiKey)}/api/transactions/public/single/status/${encodeURIComponent(reference)}`,
+    { method: "GET", headers: buildHeaders(apiKey), signal: AbortSignal.timeout(20_000) },
   );
 
   if (!res.ok) {
@@ -269,39 +309,53 @@ async function getTransactionStatus(
     reference,
     status: mapFeexpayStatus(json.status ?? "PENDING"),
     amount: Math.round(Number(json.amount ?? 0)),
-    payerPhone: json.payer?.partyId ?? undefined,
+    payerPhone: json.phone_number ?? json.payer?.partyId ?? undefined,
     raw: json,
   };
 }
 
+export interface FeexpayWebhookHeaders {
+  signature?: string | null;
+  timestamp?: string | null;
+  deliveryId?: string | null;
+}
+
+const WEBHOOK_TOLERANCE_S = 300;
+
 /**
- * Verifie la signature HMAC-SHA256 d'un webhook FeexPay lorsqu'un secret est
- * configure. FeexPay n'expose pas systematiquement une signature ; l'appelant
- * (route webhook) NE se fie de toute facon PAS a ce payload et re-verifie
- * chaque evenement via {@link getTransactionStatus}. Renvoie `true` si aucun
- * secret n'est configure (verification deleguee au GET status).
+ * Vérifie la signature d'un webhook FeexPay (docs.feexpay.me, « Signature des
+ * webhooks ») :
+ *   x-feexpay-signature: v1=<hex>[,v1=<hex>]   (plusieurs pendant une rotation)
+ *   signature = HEX(HMAC_SHA256(secret, "{timestamp}.{delivery-id}.{corps brut}"))
+ * Le secret (« fxp_whsec_… ») sert de clé tel quel. Une requête dont
+ * l'horodatage s'écarte de plus de 5 minutes est refusée (anti-rejeu).
+ *
+ * Sans secret configuré, renvoie `true` : la route revérifie de toute façon
+ * chaque paiement auprès de FeexPay avant de l'appliquer.
  */
 function verifyWebhookSignature(
   rawBody: string,
-  signature?: string,
+  headers: FeexpayWebhookHeaders,
+  nowMs: number = Date.now(),
 ): boolean {
-  // Ne depend QUE du secret webhook (pas de la config marchande complete), pour
-  // que la route webhook reponde proprement meme si le shop n'est pas configure.
   const webhookSecret = process.env.FEEXPAY_WEBHOOK_SECRET;
-  if (!webhookSecret) return true; // Verification autoritaire faite via GET status.
-  if (!signature) return false;
+  if (!webhookSecret) return true;
+
+  const { signature, timestamp, deliveryId } = headers;
+  if (!signature || !timestamp || !deliveryId || !/^\d+$/.test(timestamp)) return false;
+  if (Math.abs(nowMs / 1000 - Number(timestamp)) > WEBHOOK_TOLERANCE_S) return false;
 
   const expected = createHmac("sha256", webhookSecret)
+    .update(`${timestamp}.${deliveryId}.`, "utf8")
     .update(rawBody, "utf8")
-    .digest("hex");
-  try {
-    const a = Buffer.from(expected, "hex");
-    const b = Buffer.from(signature.trim(), "hex");
-    if (a.length !== b.length) return false;
-    return timingSafeEqual(a, b);
-  } catch {
-    return false;
+    .digest();
+
+  for (const part of signature.split(",")) {
+    const [version, value] = part.trim().split("=");
+    if (version !== "v1" || !value || !/^[0-9a-f]{64}$/i.test(value)) continue;
+    if (timingSafeEqual(expected, Buffer.from(value, "hex"))) return true;
   }
+  return false;
 }
 
 /**

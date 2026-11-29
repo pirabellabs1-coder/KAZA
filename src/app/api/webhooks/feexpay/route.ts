@@ -25,19 +25,28 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const signature =
-    req.headers.get("x-webhook-signature") ??
-    req.headers.get("x-feexpay-signature") ??
-    undefined;
   const rawBody = await req.text();
+  const deliveryId = req.headers.get("x-feexpay-delivery-id");
 
-  // 1) Verification de signature (no-op si aucun secret configure).
-  if (!verifyWebhook(rawBody, signature)) {
-    console.warn("[webhook:feexpay] signature invalide");
+  if (
+    !verifyWebhook(rawBody, {
+      signature: req.headers.get("x-feexpay-signature"),
+      timestamp: req.headers.get("x-feexpay-timestamp"),
+      deliveryId,
+    })
+  ) {
+    // On journalise seulement la présence des en-têtes, jamais leur valeur.
+    console.warn(
+      "[webhook:feexpay] signature invalide",
+      JSON.stringify({
+        signature: req.headers.has("x-feexpay-signature"),
+        timestamp: req.headers.has("x-feexpay-timestamp"),
+        deliveryId: Boolean(deliveryId),
+      }),
+    );
     return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
   }
 
-  // 2) Parsing.
   let parsedBody: unknown;
   try {
     parsedBody = JSON.parse(rawBody);
