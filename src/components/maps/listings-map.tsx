@@ -8,6 +8,7 @@ import type { GeoJSONSource, Map as MlMap, Marker, Popup } from "maplibre-gl";
 import { Loader2, MapPinOff, Search } from "lucide-react";
 
 import { createMap, MAP_FILL, formatPriceShort, type MapLibre } from "./map-core";
+import { MAP_MARKER_LIMIT } from "@/lib/search/limits";
 
 export interface ListingMarker {
   id: string;
@@ -258,7 +259,10 @@ export function ListingsMap({ markers, total, bbox, className }: Props) {
     router.push(`${pathname}?${next.toString()}`, { scroll: false });
   }
 
-  const withoutPosition = Math.max(total - markers.length, 0);
+  // La carte reçoit au plus MAP_MARKER_LIMIT marqueurs : au-delà, l'écart avec
+  // le total ne veut plus dire « sans position précise ».
+  const capped = markers.length >= MAP_MARKER_LIMIT && total > MAP_MARKER_LIMIT;
+  const withoutPosition = capped ? 0 : Math.max(total - markers.length, 0);
 
   return (
     <div className={className}>
@@ -303,6 +307,8 @@ export function ListingsMap({ markers, total, bbox, className }: Props) {
 
       <p className="mt-2 text-xs text-muted-foreground">
         {markers.length} annonce{markers.length > 1 ? "s" : ""} sur la carte
+        {capped &&
+          ` (les ${MAP_MARKER_LIMIT} plus récentes sur ${total} ; zoomez ou affinez les filtres pour voir les autres)`}
         {withoutPosition > 0 &&
           ` · ${withoutPosition} sans position précise (visible${withoutPosition > 1 ? "s" : ""} dans la liste)`}
         . Pour protéger les occupants, la position affichée est approximative (à quelques centaines de mètres près),

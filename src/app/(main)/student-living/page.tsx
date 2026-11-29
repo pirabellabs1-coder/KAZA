@@ -215,7 +215,6 @@ export default function StudentLivingPage() {
                 method="get"
                 className="flex flex-col gap-3 sm:flex-row sm:items-stretch"
               >
-                <input type="hidden" name="targets" value="etudiant" />
                 <div className="flex h-12 flex-1 items-center gap-2 rounded-md border border-white/40 bg-white pl-3 focus-within:ring-2 focus-within:ring-amber-300">
                   <GraduationCap
                     aria-hidden
@@ -384,7 +383,7 @@ export default function StudentLivingPage() {
             {CAMPUS_AREAS.map((area, i) => (
               <RevealOnScroll key={area.query} delay={i * 90} direction="up">
                 <Link
-                  href={`/search?q=${area.query}&targets=etudiant`}
+                  href={`/search?q=${encodeURIComponent(area.query)}`}
                   className="group flex h-full flex-col gap-3 rounded-3xl border bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl"
                 >
                   <h3 className="font-heading text-lg font-bold leading-tight text-kaza-navy">

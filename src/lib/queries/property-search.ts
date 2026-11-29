@@ -5,6 +5,7 @@ import { toPublicPoint, type PublicPoint } from "@/lib/geo/public-location";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import type { PublicProperty } from "@/lib/queries/properties";
 import { PUBLIC_LISTING_SQL } from "@/lib/listings/visibility";
+import { MAP_MARKER_LIMIT } from "@/lib/search/limits";
 
 // =============================================================================
 // Recherche publique d'annonces : tous les filtres, le vrai total, la
@@ -21,21 +22,26 @@ export interface SearchFilters {
   city?: string;
   neighborhoods?: string[];
   countryCode?: string;
-  type?: string;
+  /** Types de bien acceptés (OU entre eux). */
+  types?: string[];
   listingType?: "RENT" | "SALE";
   minPrice?: number;
   maxPrice?: number;
   minBedrooms?: number;
+  minBathrooms?: number;
   minSurface?: number;
   maxSurface?: number;
   verifiedOnly?: boolean;
-  /** Équipements exigés (libellés tels qu'enregistrés sur l'annonce). */
-  amenities?: string[];
+  /**
+   * Équipements exigés : un groupe de synonymes par équipement (ET entre les
+   * groupes, OU à l'intérieur d'un groupe). Voir src/lib/search/amenities.ts.
+   */
+  amenityGroups?: string[][];
   /** Annonces avec visite 360°. */
   withPanorama?: boolean;
   /** Annonces avec vidéo. */
   withVideo?: boolean;
-  /** Annonces publiées depuis moins de N jours. */
+  /** Annonces mises en ligne (validées) depuis moins de N jours. */
   publishedWithinDays?: number;
   /** Annonces mises en avant (boost actif) uniquement. */
   boostedOnly?: boolean;
@@ -56,6 +62,8 @@ export interface SearchResultItem extends PublicProperty {
 }
 
 export interface SearchResult {
+  /** false = erreur technique (distincte d'une recherche sans résultat). */
+  ok: boolean;
   items: SearchResultItem[];
   total: number;
   page: number;
@@ -93,19 +101,22 @@ function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; para
     add((i) => `lower(p.neighborhood) = ANY($${i}::text[])`, f.neighborhoods.map((n) => n.toLowerCase()));
   }
   if (f.countryCode) add((i) => `(p.country_code = $${i} OR p.country_code IS NULL)`, f.countryCode.toUpperCase());
-  if (f.type) add((i) => `p.property_type::text = $${i}`, f.type);
+  if (f.types?.length) add((i) => `p.property_type::text = ANY($${i}::text[])`, f.types);
   if (f.listingType) add((i) => `p.listing_type::text = $${i}`, f.listingType);
   if (isNum(f.minPrice)) add((i) => `p.price >= $${i}`, f.minPrice);
   if (isNum(f.maxPrice)) add((i) => `p.price <= $${i}`, f.maxPrice);
   if (isNum(f.minBedrooms)) add((i) => `p.bedrooms >= $${i}`, f.minBedrooms);
+  if (isNum(f.minBathrooms)) add((i) => `p.bathrooms >= $${i}`, f.minBathrooms);
   if (isNum(f.minSurface)) add((i) => `p.square_meters >= $${i}`, f.minSurface);
   if (isNum(f.maxSurface)) add((i) => `p.square_meters <= $${i}`, f.maxSurface);
   if (f.verifiedOnly) where.push(`u.is_verified = true`);
-  if (f.amenities?.length) add((i) => `p.amenities @> $${i}::text[]`, f.amenities);
+  for (const group of f.amenityGroups ?? []) {
+    if (group.length) add((i) => `p.amenities && $${i}::text[]`, group);
+  }
   if (f.withPanorama) where.push(`(p.panorama_url IS NOT NULL OR jsonb_array_length(p.panorama_scenes) > 0)`);
   if (f.withVideo) where.push(`EXISTS (SELECT 1 FROM public.property_videos v WHERE v.property_id = p.id)`);
   if (isNum(f.publishedWithinDays)) {
-    add((i) => `p.created_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.publishedWithinDays);
+    add((i) => `p.approved_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.publishedWithinDays);
   }
   if (f.boostedOnly) add((i) => `p.id = ANY($${i}::uuid[])`, [...boosted]);
   if (isNum(f.confirmedWithinDays)) {
@@ -127,21 +138,28 @@ function isNum(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
-function orderBy(sort: SearchSort | undefined, boostedParam: number | null): string {
+/**
+ * Ordre des résultats. « Récentes » = date de mise en ligne effective
+ * (`approved_at`). Tri par prix sans type d'offre choisi : les locations
+ * d'abord, puis les ventes, chacune triée par prix (un loyer et un prix de
+ * vente ne se comparent pas).
+ */
+function orderBy(sort: SearchSort | undefined, boostedParam: number | null, listingType?: string): string {
   const boost = boostedParam ? `(p.id = ANY($${boostedParam}::uuid[])) DESC, ` : "";
+  const offerFirst = listingType ? "" : `(p.listing_type::text = 'SALE') ASC, `;
   switch (sort) {
     case "price-asc":
-      return `p.price ASC, p.created_at DESC, p.id`;
+      return `${offerFirst}p.price ASC, p.approved_at DESC, p.id`;
     case "price-desc":
-      return `p.price DESC, p.created_at DESC, p.id`;
+      return `${offerFirst}p.price DESC, p.approved_at DESC, p.id`;
     case "surface-desc":
-      return `p.square_meters DESC NULLS LAST, p.created_at DESC, p.id`;
+      return `p.square_meters DESC NULLS LAST, p.approved_at DESC, p.id`;
     case "recent":
-      return `p.created_at DESC, p.id`;
+      return `p.approved_at DESC, p.id`;
     default:
       // Pertinence : annonces sponsorisées, puis disponibilité confirmée
-      // récemment, puis les plus récentes.
-      return `${boost}p.availability_confirmed_at DESC NULLS LAST, p.created_at DESC, p.id`;
+      // récemment, puis les plus récemment mises en ligne.
+      return `${boost}p.availability_confirmed_at DESC NULLS LAST, p.approved_at DESC, p.id`;
   }
 }
 
@@ -251,7 +269,7 @@ export function publicAddress(r: {
 export async function searchPublicProperties(filters: SearchFilters = {}): Promise<SearchResult> {
   const perPage = Math.min(Math.max(filters.perPage ?? 24, 1), 96);
   const page = Math.max(filters.page ?? 1, 1);
-  const empty: SearchResult = { items: [], total: 0, page, perPage, pageCount: 0 };
+  const empty: SearchResult = { ok: true, items: [], total: 0, page, perPage, pageCount: 0 };
 
   try {
     const pool = getPool();
@@ -272,12 +290,13 @@ export async function searchPublicProperties(filters: SearchFilters = {}): Promi
     listParams.push(perPage, (page - 1) * perPage);
     const rows = await pool.query<Row>(
       `SELECT ${SELECT} ${from}
-        ORDER BY ${orderBy(filters.sort, boostedParam)}
+        ORDER BY ${orderBy(filters.sort, boostedParam, filters.listingType)}
         LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
       listParams,
     );
 
     return {
+      ok: true,
       items: rows.rows.map((r) => mapRow(r, boosted)),
       total,
       page,
@@ -286,7 +305,7 @@ export async function searchPublicProperties(filters: SearchFilters = {}): Promi
     };
   } catch (err) {
     console.error("[queries/property-search]", err instanceof Error ? err.message : err);
-    return empty;
+    return { ...empty, ok: false };
   }
 }
 
@@ -313,8 +332,8 @@ export async function searchMapMarkers(filters: SearchFilters = {}): Promise<Map
       `SELECT ${SELECT}
          FROM public.properties p LEFT JOIN public.users u ON u.id = p.owner_id
         WHERE ${where} AND p.location IS NOT NULL AND p.location_accuracy IS DISTINCT FROM 'CITY'
-        ORDER BY p.created_at DESC
-        LIMIT 500`,
+        ORDER BY p.approved_at DESC, p.id
+        LIMIT ${MAP_MARKER_LIMIT}`,
       params,
     );
     const out: MapMarker[] = [];

@@ -38,9 +38,8 @@ export function SearchSaveActions({
       if (res.success) {
         if (isAlert) {
           setAlertDone(true);
-          toast.success(
-            "Alerte créée — vous serez notifié des nouveaux biens correspondants.",
-          );
+          // Texte provisoire (Lot 2, C1) : l'envoi des alertes arrive avec C2.
+          toast.success("Recherche enregistrée dans votre espace.");
         } else {
           setSavedDone(true);
           toast.success("Recherche sauvegardée dans votre espace.");
@@ -77,7 +76,7 @@ export function SearchSaveActions({
         ) : (
           <Bell className="size-5" />
         )}
-        {alertDone ? "Alerte créée" : "Créer une alerte"}
+        {alertDone ? "Recherche enregistrée" : "Créer une alerte"}
       </Button>
     );
   }
@@ -115,7 +114,7 @@ export function SearchSaveActions({
         ) : (
           <Bell className="size-4" />
         )}
-        {alertDone ? "Alerte créée" : "Alerte"}
+        {alertDone ? "Recherche enregistrée" : "Alerte"}
       </Button>
     </>
   );
