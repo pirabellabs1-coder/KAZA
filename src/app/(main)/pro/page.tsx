@@ -695,7 +695,7 @@ export default function ProPage() {
 
                 <div className="mt-10 flex items-center gap-3 text-sm text-white/70">
                   <Globe className="size-5" />
-                  <span>immobilierkaza@gmail.com</span>
+                  <span>contact@immo-kaabo.com</span>
                 </div>
               </div>
 
@@ -741,10 +741,10 @@ export default function ProPage() {
               <p className="text-muted-foreground">
                 Une autre question ?{" "}
                 <Link
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="font-semibold text-kaza-blue underline-offset-4 hover:underline"
                 >
-                  Écrivez-nous à immobilierkaza@gmail.com
+                  Écrivez-nous à contact@immo-kaabo.com
                 </Link>
               </p>
             </div>

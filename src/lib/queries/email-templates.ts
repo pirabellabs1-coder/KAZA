@@ -85,7 +85,7 @@ const FALLBACK_TEMPLATES: Omit<
   (() => {
     const t = contractReadyTemplate({
       propertyTitle: "Villa 3 chambres — Cocody",
-      contractUrl: "https://kaza.africa/contrats/exemple",
+      contractUrl: "https://immo-kaabo.com/contrats/exemple",
     });
     return {
       key: "contract_ready",

@@ -570,7 +570,7 @@ export async function requestPasswordResetCode(
   if (!EMAIL_OTP_ENABLED) {
     return {
       error:
-        "La réinitialisation par email sera bientôt disponible. En attendant, écrivez à immobilierkaza@gmail.com pour réinitialiser votre mot de passe.",
+        "La réinitialisation par email sera bientôt disponible. En attendant, écrivez à contact@immo-kaabo.com pour réinitialiser votre mot de passe.",
     };
   }
 

@@ -171,7 +171,7 @@ export async function sendContactMessage(
 
   // 2. Email équipe (best-effort) --------------------------------------------
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,
@@ -237,7 +237,7 @@ export async function submitContactMessage(
 
   // 2 & 3 — Emails best-effort ------------------------------------------------
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,

@@ -96,7 +96,7 @@ export async function subscribeNewsletter(
 
     // Notification interne ----------------------------------------------------
     const adminEmail =
-      process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+      process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
     await sendEmail(
       adminEmail,
       `[Kaabo] ${alreadySubscribed ? "Tentative ré-inscription" : "Nouvel abonné"} newsletter (source: ${finalSource})`,

@@ -83,7 +83,7 @@ export default async function BlogArticlePage({
   if (!article) notFound();
 
   const related = getRelatedArticles(slug, 3);
-  const shareUrl = `https://kaza.africa/blog/${article.slug}`;
+  const shareUrl = `https://immo-kaabo.com/blog/${article.slug}`;
 
   return (
     <div className="bg-white">

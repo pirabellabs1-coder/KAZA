@@ -151,7 +151,7 @@ const paymentFaq: FaqItem[] = [
   },
   {
     q: "Que faire en cas de problème ?",
-    a: "Écrivez-nous à immobilierkaza@gmail.com ou depuis la page Contact, en indiquant l'annonce concernée.",
+    a: "Écrivez-nous à contact@immo-kaabo.com ou depuis la page Contact, en indiquant l'annonce concernée.",
   },
 ];
 
@@ -361,8 +361,8 @@ const CONTACT_OPTIONS = [
     icon: Mail,
     title: "Support par email",
     description: "Nous répondons dès que possible, les jours ouvrés.",
-    cta: "immobilierkaza@gmail.com",
-    href: "mailto:immobilierkaza@gmail.com",
+    cta: "contact@immo-kaabo.com",
+    href: "mailto:contact@immo-kaabo.com",
     accent: "bg-kaza-green/10 text-kaza-green",
   },
   {

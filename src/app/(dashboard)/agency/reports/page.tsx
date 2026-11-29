@@ -176,10 +176,10 @@ export default function AgencyReportsPage() {
               exports publics. Conservation 10 ans conformément au Code Général
               des Impôts. Pour exercer vos droits RGPD, contactez{" "}
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="font-medium text-kaza-blue underline-offset-2 hover:underline"
               >
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               .
             </p>

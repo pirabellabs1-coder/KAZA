@@ -120,7 +120,7 @@ export default function AboutPage() {
                   <div>
                     <p className="text-sm font-medium">Email</p>
                     <p className="text-sm text-muted-foreground">
-                      immobilierkaza@gmail.com
+                      contact@immo-kaabo.com
                     </p>
                   </div>
                 </div>

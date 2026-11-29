@@ -14,7 +14,7 @@ export const PIRABEL = {
   /** IFU (numéro fiscal / Identifiant Fiscal Unique). */
   ifu: "0202336099991",
   address: "Bohicon, Zou — République du Bénin",
-  email: "immobilierkaza@gmail.com",
+  email: "contact@immo-kaabo.com",
   /** Taux de TVA applicable au Bénin (%). */
   vatRate: 18,
 } as const;

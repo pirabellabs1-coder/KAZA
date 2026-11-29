@@ -46,7 +46,7 @@ const BRAND_NAVY = "#1A3A52";
 const BRAND_BLUE = "#1976D2";
 const BRAND_GREEN = "#4CAF50";
 const BRAND_RED = "#D32F2F";
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://kaza.africa";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://immo-kaabo.com";
 
 function esc(input: unknown): string {
   if (input === null || input === undefined) return "";

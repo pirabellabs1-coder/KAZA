@@ -52,10 +52,10 @@ export default async function MaintenancePage() {
       <p className="mt-8 text-xs text-white/50">
         Une question ? Écrivez-nous à{" "}
         <a
-          href="mailto:immobilierkaza@gmail.com"
+          href="mailto:contact@immo-kaabo.com"
           className="underline underline-offset-2 hover:text-white"
         >
-          immobilierkaza@gmail.com
+          contact@immo-kaabo.com
         </a>
       </p>
     </main>

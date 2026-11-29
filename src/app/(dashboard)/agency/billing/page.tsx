@@ -809,10 +809,10 @@ export default async function AgencyBillingPage() {
           <HelpCircle className="size-4" />
           Une question facturation ?{" "}
           <a
-            href="mailto:immobilierkaza@gmail.com"
+            href="mailto:contact@immo-kaabo.com"
             className="font-medium text-kaza-blue hover:underline"
           >
-            immobilierkaza@gmail.com
+            contact@immo-kaabo.com
           </a>
         </p>
         <Link

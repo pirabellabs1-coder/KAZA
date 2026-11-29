@@ -311,7 +311,7 @@ export function StaffTable({ rows }: StaffTableProps) {
               <Input
                 id="invite-email"
                 type="email"
-                placeholder="immobilierkaza@gmail.com"
+                placeholder="contact@immo-kaabo.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
               />

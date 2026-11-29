@@ -107,7 +107,7 @@ export function CareerOfferForm({
       requirements: initial?.requirements ?? "",
       benefits: initial?.benefits ?? "",
       salary_range: initial?.salary_range ?? "",
-      apply_email: initial?.apply_email ?? "immobilierkaza@gmail.com",
+      apply_email: initial?.apply_email ?? "contact@immo-kaabo.com",
     },
   });
 
@@ -265,7 +265,7 @@ export function CareerOfferForm({
             <Input
               id="apply_email"
               type="email"
-              placeholder="immobilierkaza@gmail.com"
+              placeholder="contact@immo-kaabo.com"
               {...register("apply_email")}
             />
             {errors.apply_email && (

@@ -609,10 +609,10 @@ export default async function PlusPage() {
               <p className="text-muted-foreground">
                 Besoin d&apos;aide pour choisir ?{" "}
                 <Link
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="font-semibold text-amber-600 underline-offset-4 hover:underline"
                 >
-                  Écrivez à immobilierkaza@gmail.com
+                  Écrivez à contact@immo-kaabo.com
                 </Link>
               </p>
             </div>

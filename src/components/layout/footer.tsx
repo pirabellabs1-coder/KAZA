@@ -188,18 +188,18 @@ export function Footer() {
             </ul>
             <div className="mt-6 space-y-2 text-xs text-white/60">
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="flex items-center gap-2 transition-colors hover:text-kaza-green"
               >
                 <Mail className="size-3.5" />
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="flex items-center gap-2 transition-colors hover:text-kaza-green"
               >
                 <Mail className="size-3.5" />
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="size-3.5" />

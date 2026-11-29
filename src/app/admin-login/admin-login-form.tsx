@@ -114,7 +114,7 @@ export function AdminLoginForm() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="admin@kaza.africa"
+          placeholder="admin@immo-kaabo.com"
           className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-white placeholder:text-slate-500 outline-none transition-colors focus:border-kaza-green/60 focus:ring-1 focus:ring-kaza-green/40"
           required
         />

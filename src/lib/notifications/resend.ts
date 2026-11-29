@@ -67,6 +67,8 @@ export async function sendEmail(
         to: recipients,
         subject,
         html,
+        // Les réponses arrivent dans la boîte de contact, pas sur « noreply ».
+        reply_to: process.env.NOTIFICATIONS_CONTACT_EMAIL ?? 'contact@immo-kaabo.com',
       }),
     });
 

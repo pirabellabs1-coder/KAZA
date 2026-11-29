@@ -164,7 +164,7 @@ export function AdminSidebar({
   user = {
     firstName: "Admin",
     lastName: "Kaabo",
-    email: "immobilierkaza@gmail.com",
+    email: "contact@immo-kaabo.com",
   },
   badges = {},
   onNavigate,

@@ -129,7 +129,7 @@ export async function submitPartnerApplication(
   }
 
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,

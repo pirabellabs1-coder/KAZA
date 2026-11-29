@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const DEFAULTS: PlatformSettingsInitial = {
   general: {
     platformName: "Kaabo",
-    contactEmail: "immobilierkaza@gmail.com",
+    contactEmail: "contact@immo-kaabo.com",
     languages: { fr: true, en: false, fon: false },
     currency: "XOF",
   },

@@ -128,7 +128,7 @@ export async function submitProDemoRequest(
 
   // 2 & 3 — Emails best-effort ------------------------------------------------
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,

@@ -62,10 +62,10 @@ export default function ConfidentialitePage() {
             droit béninois (Loi n° 2017-20 du 20 avril 2018 portant Code du
             numérique) et aux standards RGPD UE. Contact DPO :{" "}
             <a
-              href="mailto:immobilierkaza@gmail.com"
+              href="mailto:contact@immo-kaabo.com"
               className="font-medium text-kaza-blue hover:underline"
             >
-              immobilierkaza@gmail.com
+              contact@immo-kaabo.com
             </a>
             .
           </p>
@@ -79,7 +79,7 @@ export default function ConfidentialitePage() {
             <p className="mt-3 text-muted-foreground">
               PIRABEL LABS SARL (ci-après «&nbsp;PIRABEL LABS&nbsp;» ou
               «&nbsp;Kaabo&nbsp;»), éditrice de la plateforme Kaabo accessible à
-              l&apos;adresse <span className="font-medium">https://kaza.africa</span>,
+              l&apos;adresse <span className="font-medium">https://immo-kaabo.com</span>,
               accorde une importance fondamentale à la protection des données
               personnelles de ses Utilisateurs.
             </p>
@@ -118,10 +118,10 @@ export default function ConfidentialitePage() {
               </dt>
               <dd className="text-muted-foreground">
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </dd>
             </dl>
@@ -363,10 +363,10 @@ export default function ConfidentialitePage() {
             <p className="mt-3 text-muted-foreground">
               Pour exercer ces droits, contactez notre DPO à{" "}
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="font-medium text-kaza-blue hover:underline"
               >
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               . Une réponse vous sera apportée dans un délai d&apos;un mois.
             </p>
@@ -491,10 +491,10 @@ export default function ConfidentialitePage() {
               <p className="mt-1 text-muted-foreground">
                 Courriel :{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
                 <br />
                 Adresse : Quartier Cadjèhoun, Cotonou, République du Bénin
