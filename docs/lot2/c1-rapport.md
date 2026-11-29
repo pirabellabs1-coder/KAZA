@@ -1,6 +1,17 @@
 # Lot 2 — C1 : recherche, comptage, pagination — rapport
 
-État au 29/11/2026 : **implémenté et testé en local. Rien n'est commité, rien n'est déployé.** La mise en production attend l'autorisation du fondateur. Aucune migration n'est nécessaire.
+**Statut : C1 validé en production par le fondateur le 29/11/2026.**
+
+- **Code :** commit `7ac02a1`, poussé sur `origin/aws-migration`.
+- **Mise en ligne :** image `kaza-web:20261129162219`. Aucune migration.
+- **Sauvegarde :** instantané préalable `kaza-db-avant-c1-20261129`.
+- **Contrôles après mise en ligne, tous réussis :**
+  - `/properties` répond 308 vers `/search` ;
+  - « Cotonou » saisi sur l'accueil devient la ville sélectionnée ;
+  - des bornes inversées affichent le message prévu ;
+  - deux types de bien restent cochés après la recherche ;
+  - l'administration reste invisible (404).
+- **Égalité compteur de ville = total de recherche :** prouvée par les tests locaux, pas encore sur des annonces réelles, car la production n'a aucune annonce publique au moment de la validation.
 
 ## 1. Modifications
 
