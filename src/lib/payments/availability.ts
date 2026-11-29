@@ -5,8 +5,21 @@ import "server-only";
  * comme disponible un service qui n'est que du code non configuré.
  */
 
-/** Paiement Mobile Money : vrai seulement si un prestataire est configuré. */
+/** Les clés d'un prestataire de paiement sont-elles présentes ? */
+export function paymentsConfigured(): boolean {
+  return providerKeysPresent();
+}
+
+/**
+ * Paiement Mobile Money ouvert au public : il faut les clés d'un prestataire
+ * ET l'interrupteur PAYMENTS_ENABLED=true, à n'activer qu'après un premier
+ * paiement réel validé de bout en bout (encaissement, notification, reçu).
+ */
 export function paymentsLive(): boolean {
+  return process.env.PAYMENTS_ENABLED === "true" && providerKeysPresent();
+}
+
+function providerKeysPresent(): boolean {
   const feexpay = Boolean(process.env.FEEXPAY_API_KEY && process.env.FEEXPAY_SHOP_ID);
   const kkiapay = Boolean(
     process.env.KKIAPAY_PUBLIC_KEY && process.env.KKIAPAY_PRIVATE_KEY && process.env.KKIAPAY_SECRET,
