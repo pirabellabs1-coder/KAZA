@@ -104,9 +104,9 @@ export async function generateMetadata({
       hasMaxPrice ? ` jusqu'à ${formatFcfa(maxPriceNum!)}` : ""
     }. Filtrez par quartier, prix et équipements sur Kaabo.`;
   } else {
-    title = "Rechercher un logement en Afrique";
+    title = "Rechercher un logement au Bénin";
     description =
-      "Annonces immobilières vérifiées partout en Afrique. Filtres avancés par pays, ville, quartier, prix et équipements.";
+      "Annonces immobilières relues avant publication. Filtres par ville, quartier, prix, surface et équipements, et recherche sur la carte.";
   }
 
   return {
