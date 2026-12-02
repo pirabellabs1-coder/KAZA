@@ -43,6 +43,9 @@ export interface SearchFilters {
   withVideo?: boolean;
   /** Annonces mises en ligne (validées) depuis moins de N jours. */
   publishedWithinDays?: number;
+  /** Fenêtre de mise en ligne ]approvedAfter, approvedUntil] (tâche d'alertes, C2). */
+  approvedAfter?: Date;
+  approvedUntil?: Date;
   /** Annonces mises en avant (boost actif) uniquement. */
   boostedOnly?: boolean;
   /** Annonces dont la disponibilité a été confirmée depuis moins de N jours. */
@@ -118,6 +121,8 @@ function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; para
   if (isNum(f.publishedWithinDays)) {
     add((i) => `p.approved_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.publishedWithinDays);
   }
+  if (f.approvedAfter) add((i) => `p.approved_at > $${i}`, f.approvedAfter);
+  if (f.approvedUntil) add((i) => `p.approved_at <= $${i}`, f.approvedUntil);
   if (f.boostedOnly) add((i) => `p.id = ANY($${i}::uuid[])`, [...boosted]);
   if (isNum(f.confirmedWithinDays)) {
     add((i) => `p.availability_confirmed_at >= NOW() - ($${i}::int * INTERVAL '1 day')`, f.confirmedWithinDays);
@@ -307,6 +312,24 @@ export async function searchPublicProperties(filters: SearchFilters = {}): Promi
     console.error("[queries/property-search]", err instanceof Error ? err.message : err);
     return { ...empty, ok: false };
   }
+}
+
+/**
+ * Identifiants des annonces publiques correspondant aux filtres (même
+ * `buildWhere` que la page), plus récentes d'abord. Lève en cas d'erreur SQL :
+ * l'appelant (tâche d'alertes) ne doit pas confondre panne et « aucune annonce ».
+ */
+export async function searchPublicPropertyIds(filters: SearchFilters, limit = 200): Promise<string[]> {
+  const { sql: where, params } = buildWhere(filters, await getActiveBoostedPropertyIds());
+  params.push(Math.min(Math.max(limit, 1), 1000));
+  const rows = await getPool().query<{ id: string }>(
+    `SELECT p.id FROM public.properties p LEFT JOIN public.users u ON u.id = p.owner_id
+      WHERE ${where}
+      ORDER BY p.approved_at DESC, p.id
+      LIMIT $${params.length}`,
+    params,
+  );
+  return rows.rows.map((r) => r.id);
 }
 
 export interface MapMarker {

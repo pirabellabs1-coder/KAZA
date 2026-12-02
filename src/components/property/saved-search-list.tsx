@@ -7,24 +7,16 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Bell, Bookmark, Search, Trash2, Loader2 } from "lucide-react";
+import { Bell, BellOff, Bookmark, Search, Trash2, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-helper";
 import {
   deleteSavedSearch,
+  setSavedSearchAlert,
   type SavedSearchRow,
 } from "@/actions/saved-searches";
-
-function buildUrl(criteria: SavedSearchRow["criteria"]): string {
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(criteria)) {
-    if (v) sp.set(k, String(v));
-  }
-  const qs = sp.toString();
-  return qs ? `/search?${qs}` : "/search";
-}
 
 export function SavedSearchList({ initial }: { initial: SavedSearchRow[] }) {
   const [rows, setRows] = useState<SavedSearchRow[]>(initial);
@@ -38,6 +30,24 @@ export function SavedSearchList({ initial }: { initial: SavedSearchRow[] }) {
       if (res.success) {
         setRows((prev) => prev.filter((r) => r.id !== id));
         toast.success("Supprimé.");
+      } else {
+        toast.error(res.error);
+      }
+      setPendingId(null);
+    });
+  }
+
+  function toggleAlert(id: string, enabled: boolean) {
+    setPendingId(id);
+    startTransition(async () => {
+      const res = await setSavedSearchAlert(id, enabled);
+      if (res.success) {
+        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, isAlert: enabled } : r)));
+        toast.success(
+          enabled
+            ? "Alerte activée : récapitulatif quotidien des nouvelles annonces."
+            : "Alerte désactivée. La recherche reste enregistrée.",
+        );
       } else {
         toast.error(res.error);
       }
@@ -70,7 +80,7 @@ export function SavedSearchList({ initial }: { initial: SavedSearchRow[] }) {
       {rows.map((r) => (
         <li
           key={r.id}
-          className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-sm"
         >
           <div className="flex min-w-0 items-center gap-3">
             <div
@@ -95,13 +105,25 @@ export function SavedSearchList({ initial }: { initial: SavedSearchRow[] }) {
                 variant="outline"
                 className="mt-0.5 text-[10px] font-medium"
               >
-                {r.isAlert ? "Alerte active" : "Recherche sauvegardée"}
+                {r.isAlert ? "Alerte quotidienne" : "Recherche sauvegardée"}
               </Badge>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pendingId === r.id}
+              onClick={() => toggleAlert(r.id, !r.isAlert)}
+              aria-pressed={r.isAlert}
+              className="gap-1.5"
+            >
+              {r.isAlert ? <BellOff className="size-4" /> : <Bell className="size-4" />}
+              {r.isAlert ? "Désactiver l'alerte" : "Activer l'alerte"}
+            </Button>
             <Button asChild variant="outline" size="sm">
-              <Link href={buildUrl(r.criteria)}>Relancer</Link>
+              {/* Adresse reconstruite côté serveur depuis les critères canoniques. */}
+              <Link href={r.url}>Relancer</Link>
             </Button>
             <Button
               variant="ghost"

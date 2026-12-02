@@ -36,6 +36,8 @@ export async function sendEmail(
   to: string | string[],
   subject: string,
   html: string,
+  /** En-têtes supplémentaires (ex. List-Unsubscribe des alertes, Lot 2 C2). */
+  options: { headers?: Record<string, string> } = {},
 ): Promise<EmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.NOTIFICATIONS_FROM_EMAIL ?? 'noreply@immo-kaabo.com';
@@ -63,6 +65,7 @@ export async function sendEmail(
     html,
     // Les réponses arrivent dans la boîte de contact, pas sur « noreply ».
     reply_to: process.env.NOTIFICATIONS_CONTACT_EMAIL ?? 'contact@immo-kaabo.com',
+    ...(options.headers && Object.keys(options.headers).length > 0 ? { headers: options.headers } : {}),
   });
   // Même e-mail = même clé : Resend ignore les doublons pendant 24 h, ce qui
   // rend les nouvelles tentatives sans risque d'envoi multiple.

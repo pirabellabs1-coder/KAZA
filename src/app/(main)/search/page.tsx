@@ -55,7 +55,8 @@ import {
   type SearchQuery,
   type SearchSortValue,
 } from "@/lib/search/params";
-import { SEARCH_AMENITIES, amenitySynonymGroups } from "@/lib/search/amenities";
+import { SEARCH_AMENITIES } from "@/lib/search/amenities";
+import { filtersFromParsed } from "@/lib/search/filters";
 import { ListingsMap } from "@/components/maps/listings-map";
 import { SortSelect } from "@/components/search/sort-select";
 import { getGeoStats } from "@/lib/queries/geo-stats";
@@ -272,11 +273,6 @@ export default async function SearchPage({
   const selectedCountry = parsed.country;
   const selectedCity = parsed.city ?? undefined;
   const listingTypeFilter = parsed.listingType ?? undefined;
-  const selectedNeighborhoods = selectedCity
-    ? parsed.neighborhoods
-        .map((slug) => selectedCity.neighborhoods.find((n) => n.slug === slug)?.name)
-        .filter((x): x is string => Boolean(x))
-    : [];
   const selectedAmenityKeys = parsed.amenities;
   // Libellé du prix selon le type d'offre (un loyer n'est pas un prix de vente).
   const priceLabel =
@@ -317,27 +313,8 @@ export default async function SearchPage({
 
   // Tous les filtres affichés sont appliqués en base ; le total est le nombre
   // réel d'annonces correspondantes (pas seulement celles de la page).
-  // Le texte libre se combine avec la ville (ET) : il n'est plus ignoré.
-  const filters: SearchFilters = {
-    q: parsed.q || undefined,
-    city: selectedCity?.name,
-    countryCode: selectedCountry?.code,
-    neighborhoods: selectedNeighborhoods,
-    types: parsed.types,
-    listingType: listingTypeFilter,
-    minPrice: parsed.minPrice,
-    maxPrice: parsed.maxPrice,
-    minBedrooms: parsed.minBedrooms,
-    minBathrooms: parsed.minBathrooms,
-    minSurface: parsed.minSurface,
-    maxSurface: parsed.maxSurface,
-    amenityGroups: amenitySynonymGroups(parsed.amenities),
-    withPanorama: parsed.vr360,
-    withVideo: parsed.video,
-    publishedWithinDays: parsed.recent ? 30 : undefined,
-    boostedOnly: parsed.premium,
-    bbox,
-  };
+  // Mêmes filtres que la tâche d'alertes (src/lib/search/filters.ts).
+  const filters: SearchFilters = { ...filtersFromParsed(parsed), bbox };
   // Bornes inversées : aucune requête, message dédié.
   const [result, mapMarkers] = invalidBounds
     ? [{ ok: true, items: [], total: 0, page, perPage, pageCount: 0 }, []]
@@ -1100,17 +1077,8 @@ export default async function SearchPage({
                   })}
                 </div>
 
-                <SearchSaveActions
-                  criteria={{
-                    country: country !== "all" ? country : undefined,
-                    city: selectedCity?.name ?? undefined,
-                    type: params.type?.join(","),
-                    minPrice: params.minPrice,
-                    maxPrice: params.maxPrice,
-                    bedrooms: params.bedrooms,
-                    q: params.q,
-                  }}
-                />
+                {/* Tous les critères canoniques : relus et normalisés côté serveur. */}
+                <SearchSaveActions query={params} />
               </div>
             </div>
 
@@ -1272,15 +1240,7 @@ export default async function SearchPage({
             </div>
             <SearchSaveActions
               alertOnly
-              criteria={{
-                country: country !== "all" ? country : undefined,
-                city: selectedCity?.name ?? undefined,
-                type: params.type?.join(","),
-                minPrice: params.minPrice,
-                maxPrice: params.maxPrice,
-                bedrooms: params.bedrooms,
-                q: params.q,
-              }}
+              query={params}
             />
           </div>
         </div>

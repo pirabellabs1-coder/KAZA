@@ -22,6 +22,7 @@ type Category =
   | "visits"
   | "payments"
   | "favorites"
+  | "alerts"
   | "marketing";
 
 const CATEGORIES: { key: Category; label: string; description: string }[] = [
@@ -46,6 +47,12 @@ const CATEGORIES: { key: Category; label: string; description: string }[] = [
     description: "Mise à jour de prix ou disponibilité de vos favoris.",
   },
   {
+    // Lot 2, C2 : récapitulatif quotidien des alertes de recherche (distinct du marketing).
+    key: "alerts",
+    label: "Alertes de recherche",
+    description: "Récapitulatif quotidien des nouvelles annonces correspondant à vos alertes.",
+  },
+  {
     key: "marketing",
     label: "Marketing",
     description: "Nouveautés, conseils et offres promotionnelles Kaabo.",
@@ -65,6 +72,7 @@ const defaultPrefs: Prefs = {
   visits: { email: true, push: true, sms: true },
   payments: { email: true, push: true, sms: true },
   favorites: { email: true, push: false, sms: false },
+  alerts: { email: true, push: true, sms: false },
   marketing: { email: false, push: false, sms: false },
 };
 
