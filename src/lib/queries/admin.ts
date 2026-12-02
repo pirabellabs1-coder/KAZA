@@ -67,6 +67,8 @@ export interface AdminPropertyRow {
   createdAt: string;
   updatedAt: string;
   primaryPhotoUrl: string;
+  /** Fraîcheur (C3) : dernière confirmation de disponibilité (null si inconnue). */
+  availabilityConfirmedAt?: string | null;
   owner: {
     id: string;
     firstName: string;
@@ -266,7 +268,7 @@ export async function listAllProperties(
       `
       id, title, description, price, bedrooms, bathrooms,
       square_meters, address, status, property_type,
-      views_count, created_at, updated_at,
+      views_count, created_at, updated_at, availability_confirmed_at,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, email, role, is_verified)
     `,
@@ -311,6 +313,7 @@ export async function listAllProperties(
       createdAt: p.created_at as string,
       updatedAt: p.updated_at as string,
       primaryPhotoUrl: photos[0] ?? DEFAULT_PHOTO,
+      availabilityConfirmedAt: (p.availability_confirmed_at as string | null | undefined) ?? null,
       owner: ownerRow
         ? {
             id: ownerRow.id as string,
@@ -380,6 +383,7 @@ export async function listPropertiesToReview(
       createdAt: p.created_at as string,
       updatedAt: p.updated_at as string,
       primaryPhotoUrl: photos[0] ?? DEFAULT_PHOTO,
+      availabilityConfirmedAt: (p.availability_confirmed_at as string | null | undefined) ?? null,
       owner: ownerRow
         ? {
             id: ownerRow.id as string,

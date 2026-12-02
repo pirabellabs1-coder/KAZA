@@ -25,6 +25,7 @@ import { buildEmail } from "@/lib/notifications/email-template";
 import { writeAuditLog } from "@/lib/audit/write-log";
 import { notifyUser } from "@/lib/notifications/events";
 import { awardListingPointsOnce, awardPoints } from "@/lib/points/award";
+import { resetAvailability } from "@/lib/listings/freshness";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 
@@ -176,6 +177,13 @@ export async function approveProperty(
     .select("owner_id, title");
   if (statusErr) {
     return { success: false, error: "Impossible de publier l'annonce." };
+  }
+
+  // Fraîcheur (C3) : la validation vaut point de départ, journalisée.
+  if ((approvedRows as unknown[] | null)?.length) {
+    await resetAvailability(input.propertyId, "RESET_ON_APPROVAL", guard.adminId, "moderation").catch((e) =>
+      console.error("[admin] fraîcheur validation:", e instanceof Error ? e.message : e),
+    );
   }
 
   // Points Kaabo (+250) : une seule fois par annonce, à sa première validation.
@@ -797,6 +805,13 @@ export async function adminSetPropertyHidden(
     .eq("id", propertyId);
   if (error) {
     return { success: false, error: "Impossible de modifier l'annonce." };
+  }
+
+  // Réaffichage par la modération : point de départ de la fraîcheur (C3).
+  if (!hide) {
+    await resetAvailability(propertyId, "RESET_ON_APPROVAL", guard.adminId, "moderation").catch((e) =>
+      console.error("[admin] fraîcheur réaffichage:", e instanceof Error ? e.message : e),
+    );
   }
 
   await writeAuditLog({

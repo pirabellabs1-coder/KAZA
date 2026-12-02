@@ -27,6 +27,7 @@ import {
 
 import type { ActionResult } from "./notifications";
 import { awardListingPointsOnce } from "@/lib/points/award";
+import { resetAvailability } from "@/lib/listings/freshness";
 
 // TODO: type manquant - `Database` (src/types/supabase.ts) ne declare pas
 // `Relationships: []` sur chaque table, ce qui fait collapser Insert/Update
@@ -73,7 +74,7 @@ async function assertOwnership(propertyId: string) {
 
   const { data: property, error } = await supabase
     .from("properties")
-    .select("id, owner_id, status, approved_at")
+    .select("id, owner_id, status, approved_at, availability_confirmed_at")
     .eq("id", propertyId)
     .maybeSingle();
 
@@ -404,16 +405,41 @@ export async function confirmListingAvailability(id: string): Promise<ActionResu
   if (check.property.status !== "AVAILABLE") {
     return { success: false, error: "Seule une annonce en ligne peut être confirmée." };
   }
-  const { error } = await check.supabase
-    .from("properties")
-    .update({ availability_confirmed_at: new Date().toISOString(), availability_reminded_at: null })
-    .eq("id", id)
-    .eq("owner_id", check.user.id);
-  if (error) return { success: false, error: "Impossible d'enregistrer la confirmation." };
+  try {
+    // Date remise à zéro + historique (C3), revérifiés dans la requête :
+    // annonce de ce propriétaire, toujours en ligne.
+    const applied = await resetAvailability(id, "CONFIRMED", check.user.id, "owner", {
+      ownerId: check.user.id,
+      requireStatus: "AVAILABLE",
+    });
+    if (!applied) return { success: false, error: "Seule une annonce en ligne peut être confirmée." };
+  } catch (err) {
+    console.error("[properties] confirmation:", err instanceof Error ? err.message : err);
+    return { success: false, error: "Impossible d'enregistrer la confirmation." };
+  }
 
   revalidatePath("/owner/properties");
   revalidatePath(`/properties/${id}`);
   return { success: true };
+}
+
+/**
+ * Remise en ligne par le propriétaire (menu ou formulaire) : vaut confirmation
+ * réelle, journalisée REACTIVATED (C3). Seulement si l'annonce repasse
+ * effectivement en ligne (pas pour une remise en modération).
+ */
+async function recordReactivation(
+  propertyId: string,
+  ownerId: string,
+  previousStatus: string,
+  appliedStatus: string | undefined,
+): Promise<void> {
+  if (appliedStatus !== "AVAILABLE" || previousStatus === "AVAILABLE") return;
+  try {
+    await resetAvailability(propertyId, "REACTIVATED", ownerId, "owner", { ownerId, requireStatus: "AVAILABLE" });
+  } catch (err) {
+    console.error("[properties] réactivation:", err instanceof Error ? err.message : err);
+  }
 }
 
 /** Retire une annonce de la recherche publique (statut -> UNAVAILABLE). */
@@ -547,6 +573,9 @@ export async function updatePropertyFull(
     };
   }
 
+  // Remise en ligne depuis le formulaire = confirmation réelle (C3).
+  await recordReactivation(input.id, check.user.id, check.property.status, (data as { status?: string }).status);
+
   revalidatePath("/owner/properties");
   revalidatePath(`/owner/properties/${input.id}`);
   revalidatePath(`/owner/properties/${input.id}/edit`);
@@ -577,13 +606,9 @@ export async function setPropertyStatus(
   const { supabase } = check;
   const { data, error } = await supabase
     .from("properties")
-    .update({
-      status: ownerStatusTarget(status, check.property),
-      // Remise en ligne par le propriétaire = disponibilité confirmée à cet instant.
-      ...(status === "AVAILABLE"
-        ? { availability_confirmed_at: new Date().toISOString(), availability_reminded_at: null }
-        : {}),
-    })
+    // La date de confirmation est remise à zéro juste après, avec son
+    // événement d'historique (recordReactivation).
+    .update({ status: ownerStatusTarget(status, check.property) })
     .eq("id", propertyId)
     .eq("owner_id", check.user.id)
     .select()
@@ -595,6 +620,9 @@ export async function setPropertyStatus(
       error: error?.message ?? "Impossible de changer le statut.",
     };
   }
+
+  // Remise en ligne par le propriétaire = confirmation réelle, journalisée (C3).
+  await recordReactivation(propertyId, check.user.id, check.property.status, (data as { status?: string }).status);
 
   revalidatePath("/owner/properties");
   revalidatePath(`/owner/properties/${propertyId}`);

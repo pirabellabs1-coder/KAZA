@@ -44,6 +44,7 @@ import {
 } from "@/lib/queries/admin";
 
 import { PropertyReviewModal } from "./property-review-modal";
+import { isAwaitingConfirmation } from "@/lib/listings/freshness";
 
 export const metadata: Metadata = {
   title: "Modération des annonces — Kaabo Admin",
@@ -123,6 +124,8 @@ interface ListingRow {
   contacts: number;
   photo: string;
   premium?: boolean;
+  /** Fraîcheur (C3) : en ligne et 14 jours ou plus sans confirmation. */
+  awaitingConfirmation?: boolean;
 }
 
 // Adapter Supabase → shape locale ListingRow.
@@ -142,6 +145,7 @@ function toListingRow(p: AdminPropertyRow): ListingRow {
     views: p.viewsCount,
     contacts: 0,
     photo: p.primaryPhotoUrl,
+    awaitingConfirmation: p.status === "AVAILABLE" && isAwaitingConfirmation(p.availabilityConfirmedAt ?? null),
   };
 }
 
@@ -576,7 +580,14 @@ export default async function AdminPropertiesPage() {
                       </Link>
                     </td>
                     <td className="px-3 py-3">
-                      <StatusPill status={l.status} />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusPill status={l.status} />
+                        {l.awaitingConfirmation && (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            À confirmer
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums">
                       {formatNumber(l.views)}

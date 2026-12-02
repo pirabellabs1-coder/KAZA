@@ -30,6 +30,7 @@ import {
   type OwnerProperty,
 } from "@/lib/queries/owner-properties";
 import { PropertyCardActions } from "./property-card-actions";
+import { FreshnessNotice } from "./freshness-notice";
 
 export const metadata: Metadata = {
   title: "Mes Propriétés — Kaabo",
@@ -311,6 +312,17 @@ function PropertyCard({ property }: { property: OwnerProperty }) {
             {property.viewsCount.toLocaleString("fr-FR")} vues
           </div>
         </div>
+
+        {/* Fraîcheur (C3) : visible seulement ici, jamais en public. */}
+        <FreshnessNotice
+          propertyId={property.id}
+          status={property.status}
+          confirmedAt={property.availabilityConfirmedAt}
+          awaitingConfirmation={property.awaitingConfirmation}
+          expiredForFreshness={property.expiredForFreshness}
+          staleAt={property.staleAt}
+          expireAt={property.expireAt}
+        />
 
         {/* Actions */}
         <div className="flex gap-2 pt-1">

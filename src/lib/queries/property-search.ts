@@ -6,6 +6,7 @@ import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import type { PublicProperty } from "@/lib/queries/properties";
 import { PUBLIC_LISTING_SQL } from "@/lib/listings/visibility";
 import { MAP_MARKER_LIMIT } from "@/lib/search/limits";
+import { awaitingConfirmationSql } from "@/lib/listings/freshness";
 
 // =============================================================================
 // Recherche publique d'annonces : tous les filtres, le vrai total, la
@@ -152,19 +153,23 @@ function isNum(v: unknown): v is number {
 function orderBy(sort: SearchSort | undefined, boostedParam: number | null, listingType?: string): string {
   const boost = boostedParam ? `(p.id = ANY($${boostedParam}::uuid[])) DESC, ` : "";
   const offerFirst = listingType ? "" : `(p.listing_type::text = 'SALE') ASC, `;
+  // Fraîcheur (C3) : une annonce « à confirmer » (14 jours sans confirmation)
+  // passe après les annonces confirmées. Pour un tri explicite, le critère
+  // demandé reste prioritaire : la fraîcheur ne départage que les égalités.
+  const stale = `${awaitingConfirmationSql("NOW()")} ASC, `;
   switch (sort) {
     case "price-asc":
-      return `${offerFirst}p.price ASC, p.approved_at DESC, p.id`;
+      return `${offerFirst}p.price ASC, ${stale}p.approved_at DESC, p.id`;
     case "price-desc":
-      return `${offerFirst}p.price DESC, p.approved_at DESC, p.id`;
+      return `${offerFirst}p.price DESC, ${stale}p.approved_at DESC, p.id`;
     case "surface-desc":
-      return `p.square_meters DESC NULLS LAST, p.approved_at DESC, p.id`;
+      return `p.square_meters DESC NULLS LAST, ${stale}p.approved_at DESC, p.id`;
     case "recent":
-      return `p.approved_at DESC, p.id`;
+      return `p.approved_at DESC, ${stale}p.id`;
     default:
-      // Pertinence : annonces sponsorisées, puis disponibilité confirmée
-      // récemment, puis les plus récemment mises en ligne.
-      return `${boost}p.availability_confirmed_at DESC NULLS LAST, p.approved_at DESC, p.id`;
+      // Pertinence : annonces sponsorisées, puis confirmées avant « à
+      // confirmer », puis date de confirmation, puis mise en ligne.
+      return `${boost}${stale}p.availability_confirmed_at DESC NULLS LAST, p.approved_at DESC, p.id`;
   }
 }
 

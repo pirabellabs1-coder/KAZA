@@ -31,6 +31,7 @@ import {
 } from "@/lib/queries/properties";
 import { getPropertyReviews } from "@/lib/queries/reviews";
 import { createClient } from "@/lib/db/server";
+import { isAwaitingConfirmation } from "@/lib/listings/freshness";
 
 export async function generateMetadata({
   params,
@@ -176,13 +177,16 @@ export default async function PropertyDetailPage({
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
                   <MapPin className="size-4 shrink-0" />
                   <span>{property.address}</span>
-                  {property.availabilityConfirmedAt && property.status === "AVAILABLE" && (
+                  {/* C3 : aucun signal public « à confirmer » — la date n'est montrée que si elle est récente. */}
+                  {property.availabilityConfirmedAt && property.status === "AVAILABLE" &&
+                    !isAwaitingConfirmation(property.availabilityConfirmedAt) && (
                     <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
                       Disponibilité confirmée le{" "}
                       {new Date(property.availabilityConfirmedAt).toLocaleDateString("fr-FR", {
                         day: "numeric",
                         month: "long",
                         year: "numeric",
+                        timeZone: "Africa/Porto-Novo",
                       })}
                     </span>
                   )}

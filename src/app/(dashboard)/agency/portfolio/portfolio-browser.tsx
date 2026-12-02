@@ -29,6 +29,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatFcfa } from "@/lib/utils";
 import type { OwnerProperty } from "@/lib/queries/owner-properties";
+import { FreshnessNotice } from "@/app/(dashboard)/owner/properties/freshness-notice";
 
 const DEFAULT_PHOTO =
   "/images/annonce-sans-photo.svg";
@@ -268,6 +269,17 @@ function PropertyCard({ property }: { property: OwnerProperty }) {
             {property.viewsCount.toLocaleString("fr-FR")} vues
           </div>
         </div>
+
+        {/* Fraîcheur (C3) : visible seulement dans l'espace gestionnaire. */}
+        <FreshnessNotice
+          propertyId={property.id}
+          status={property.status}
+          confirmedAt={property.availabilityConfirmedAt}
+          awaitingConfirmation={property.awaitingConfirmation}
+          expiredForFreshness={property.expiredForFreshness}
+          staleAt={property.staleAt}
+          expireAt={property.expireAt}
+        />
 
         <div className="flex gap-2 pt-1">
           <Button asChild size="sm" variant="outline" className="flex-1">
