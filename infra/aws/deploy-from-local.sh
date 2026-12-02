@@ -124,7 +124,9 @@ if [ -n "$RESUME_TAG" ]; then
 fi
 
 # Le bundle (migrations, seed, scripts serveur) doit correspondre au commit.
-if [ -n "$(git status --porcelain -- supabase infra/aws)" ]; then
+# Fichiers suivis seulement : le bundle et le code venant du commit (git
+# archive), un fichier non suivi (travail en cours) ne peut pas partir.
+if [ -n "$(git status --porcelain --untracked-files=no -- supabase infra/aws)" ]; then
   echo "ERREUR : modifications non commitées dans supabase/ ou infra/aws/ : commitez avant de déployer." >&2
   exit 1
 fi
