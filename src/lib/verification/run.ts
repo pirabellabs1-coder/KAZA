@@ -14,6 +14,7 @@ import {
   type ImageFacts,
 } from "./media-checks";
 import { analyzeVideo, type VideoFacts } from "./video-checks";
+import { collectListingSignals, RULES_VERSION } from "./signals";
 
 /**
  * Vérification anti-fraude d'une annonce :
@@ -218,6 +219,22 @@ export async function runListingVerification(propertyId: string, requestedBy: st
       }
     }
 
+    // ---- Signaux non visuels (C4) : texte, adresse, téléphone, prix, rythme, compte
+    // En cas d'échec, rules_version reste vide : la modération devra confirmer.
+    let signalsOk = true;
+    try {
+      for (const f of await collectListingSignals(pool, propertyId)) add(f);
+    } catch (err) {
+      signalsOk = false;
+      add({
+        code: "signals_error",
+        level: "warning",
+        title: "Contrôles complémentaires indisponibles",
+        detail: "Les contrôles de texte, d'adresse et de prix n'ont pas pu être faits : à vérifier manuellement.",
+      });
+      console.error("[verification] signaux:", (err as Error).message);
+    }
+
     // ---- Analyse IA ------------------------------------------------------------
     const p = property as {
       title: string; description: string; property_type: string; bedrooms: number | null;
@@ -268,7 +285,7 @@ export async function runListingVerification(propertyId: string, requestedBy: st
       `UPDATE public.listing_verifications
           SET status = 'DONE', risk_score = $2, verdict = $3, findings = $4::jsonb,
               ai_summary = $5, ai_model = $6, ai_status = $7, media_counts = $8::jsonb,
-              error = $9, completed_at = NOW()
+              error = $9, completed_at = NOW(), rules_version = $10
         WHERE id = $1`,
       [
         verificationId,
@@ -280,6 +297,7 @@ export async function runListingVerification(propertyId: string, requestedBy: st
         ai.status,
         JSON.stringify({ photos: photos.length, video: videoUrl ? 1 : 0, videoFrames: video?.frames.length ?? 0 }),
         ai.status === "ERROR" ? ai.error : null,
+        signalsOk ? RULES_VERSION : null,
       ],
     );
   } catch (err) {

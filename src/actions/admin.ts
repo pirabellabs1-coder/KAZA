@@ -28,6 +28,7 @@ import { awardListingPointsOnce, awardPoints } from "@/lib/points/award";
 import { resetAvailability } from "@/lib/listings/freshness";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
+import { confirmationReason, getLatestVerifications, requiresModeratorConfirmation } from "@/lib/queries/admin-verifications";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -159,13 +160,49 @@ export interface ApprovePropertyInput {
   propertyTitle: string;
   ownerEmail: string;
   ownerName: string;
+  /**
+   * C4 : confirmation explicite du modérateur, exigée côté serveur quand la
+   * dernière analyse anti-fraude est « suspecte » ou indisponible.
+   */
+  confirmSuspect?: boolean;
+}
+
+export interface ApprovePropertyResult extends AdminActionResult {
+  /** La validation attend la confirmation explicite du modérateur. */
+  confirmationRequired?: boolean;
+}
+
+/**
+ * C4 : état anti-fraude et règle UNIQUE de confirmation (voir
+ * src/lib/queries/admin-verifications.ts), partagés par la validation et le
+ * réaffichage. Lecture serveur, appelée après assertAdmin.
+ */
+async function moderationGuardFor(propertyId: string) {
+  const verification = (await getLatestVerifications([propertyId])).get(propertyId) ?? null;
+  return {
+    verification,
+    needsConfirmation: requiresModeratorConfirmation(verification),
+    reason: confirmationReason(verification),
+  };
 }
 
 export async function approveProperty(
   input: ApprovePropertyInput,
-): Promise<AdminActionResult> {
+): Promise<ApprovePropertyResult> {
   const guard = await assertAdmin();
   if (!guard.ok) return { success: false, error: guard.error };
+
+  // C4 : une annonce « suspecte », ou sans analyse terminée, ne se valide
+  // qu'avec la confirmation explicite du modérateur (contrôle serveur). Un
+  // score ne rejette jamais une annonce : c'est le modérateur qui décide.
+  const { verification, needsConfirmation, reason } = await moderationGuardFor(input.propertyId);
+  if (needsConfirmation && input.confirmSuspect !== true) {
+    return {
+      success: false,
+      confirmationRequired: true,
+      error: `${reason} : confirmez avoir vérifié l'annonce avant de la valider.`,
+    };
+  }
 
   // Publie RÉELLEMENT l'annonce (statut AVAILABLE) — sans ça l'annonce
   // restait en attente malgré l'« approbation ».
@@ -213,13 +250,28 @@ export async function approveProperty(
     `Annonce ${input.propertyTitle} publiée`,
   );
 
-  const emailSent = await trySendEmail(input.ownerEmail, subject, html);
+  // Destinataire lu en base (jamais l'adresse transmise par le navigateur).
+  const { data: ownerRow } = approved?.owner_id
+    ? await adminDb.from("users").select("email").eq("id", approved.owner_id).maybeSingle()
+    : { data: null };
+  const ownerEmail = (ownerRow as { email?: string | null } | null)?.email ?? null;
+  const emailSent = ownerEmail ? await trySendEmail(ownerEmail, subject, html) : false;
 
   await writeAuditLog({
     action: "PROPERTY_APPROVED",
     targetType: "PROPERTY",
     targetId: input.propertyId,
     targetLabel: input.propertyTitle,
+    // Journal de la décision : score, verdict, version des règles, confirmation.
+    metadata: {
+      riskScore: verification?.riskScore ?? null,
+      verdict: verification?.verdict ?? null,
+      analysisStatus: verification?.status ?? "AUCUNE",
+      analysisStale: verification?.stale ?? null,
+      rulesVersion: verification?.rulesVersion ?? null,
+      confirmedByModerator: needsConfirmation,
+    },
+    reason: needsConfirmation ? `Validation confirmée explicitement par le modérateur (${reason})` : undefined,
   });
 
   return { success: true, emailSent };
@@ -245,12 +297,20 @@ export async function rejectProperty(
 
   // Repasse l'annonce en brouillon (le propriétaire pourra corriger + resoumettre).
   const adminDb = createAdminClient() as unknown as SupabaseClient;
-  await adminDb
+  const { data: rejectedRows, error: rejectErr } = await adminDb
     .from("properties")
     // approved_at effacé : le propriétaire ne peut pas remettre en ligne
     // une annonce rejetée sans nouvelle validation (garde-fou 00078).
     .update({ status: "DRAFT", approved_at: null })
-    .eq("id", input.propertyId);
+    .eq("id", input.propertyId)
+    .select("owner_id");
+  if (rejectErr || !(rejectedRows as unknown[] | null)?.length) {
+    return { success: false, error: "Impossible de rejeter l'annonce." };
+  }
+  // Destinataire lu en base (jamais l'adresse transmise par le navigateur).
+  const rejectedOwner = (rejectedRows as { owner_id: string }[])[0].owner_id;
+  const { data: rejectedOwnerRow } = await adminDb.from("users").select("email").eq("id", rejectedOwner).maybeSingle();
+  const rejectedOwnerEmail = (rejectedOwnerRow as { email?: string | null } | null)?.email ?? null;
 
   const subject = `Annonce rejetée : ${input.propertyTitle}`;
   const html = layout(
@@ -271,7 +331,7 @@ export async function rejectProperty(
     `Annonce ${input.propertyTitle} rejetée`,
   );
 
-  const emailSent = await trySendEmail(input.ownerEmail, subject, html);
+  const emailSent = rejectedOwnerEmail ? await trySendEmail(rejectedOwnerEmail, subject, html) : false;
 
   await writeAuditLog({
     action: "PROPERTY_REJECTED",
@@ -781,7 +841,9 @@ export async function setAgencyStatus(
 export async function adminSetPropertyHidden(
   propertyId: string,
   hide: boolean,
-): Promise<AdminActionResult> {
+  /** C4 : confirmation explicite, exigée pour réafficher selon la même règle que la validation. */
+  confirmSuspect?: boolean,
+): Promise<ApprovePropertyResult> {
   const guard = await assertAdmin();
   if (!guard.ok) return { success: false, error: guard.error };
   if (!propertyId) return { success: false, error: "Identifiant manquant." };
@@ -789,9 +851,27 @@ export async function adminSetPropertyHidden(
   const adminDb = createAdminClient() as unknown as SupabaseClient;
   const { data: prop } = await adminDb
     .from("properties")
-    .select("title")
+    .select("title, status")
     .eq("id", propertyId)
     .maybeSingle();
+  const currentStatus = (prop as { status?: string } | null)?.status;
+
+  // C4 : une annonce en attente ou en brouillon se décide dans la file de
+  // modération (Valider / Rejeter), jamais par « Masquer puis Réafficher ».
+  if (currentStatus === "PENDING_REVIEW" || currentStatus === "DRAFT") {
+    return { success: false, error: "Annonce non validée : utilisez « Valider » ou « Rejeter » dans la file de modération." };
+  }
+  let reshowGuard: Awaited<ReturnType<typeof moderationGuardFor>> | null = null;
+  if (!hide) {
+    reshowGuard = await moderationGuardFor(propertyId);
+    if (reshowGuard.needsConfirmation && confirmSuspect !== true) {
+      return {
+        success: false,
+        confirmationRequired: true,
+        error: `${reshowGuard.reason} : confirmez avoir vérifié l'annonce avant de la réafficher.`,
+      };
+    }
+  }
 
   const { error } = await adminDb
     .from("properties")
@@ -819,7 +899,19 @@ export async function adminSetPropertyHidden(
     targetType: "PROPERTY",
     targetId: propertyId,
     targetLabel: (prop as { title?: string } | null)?.title ?? propertyId,
-    reason: hide ? "Masquée par l'admin" : "Réaffichée par l'admin",
+    reason: hide
+      ? "Masquée par l'admin"
+      : reshowGuard?.needsConfirmation
+        ? `Réaffichée par l'admin, confirmation explicite (${reshowGuard.reason})`
+        : "Réaffichée par l'admin",
+    metadata: hide
+      ? undefined
+      : {
+          riskScore: reshowGuard?.verification?.riskScore ?? null,
+          verdict: reshowGuard?.verification?.verdict ?? null,
+          rulesVersion: reshowGuard?.verification?.rulesVersion ?? null,
+          confirmedByModerator: reshowGuard?.needsConfirmation ?? false,
+        },
   });
 
   revalidatePath("/admin/properties");

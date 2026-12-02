@@ -77,10 +77,18 @@ export function PropertyModActions({
         title={hidden ? "Réafficher" : "Masquer"}
         disabled={pending}
         onClick={() =>
-          run(
-            () => adminSetPropertyHidden(propertyId, !hidden),
-            hidden ? "Annonce réaffichée." : "Annonce masquée.",
-          )
+          run(async () => {
+            const res = await adminSetPropertyHidden(propertyId, !hidden);
+            // C4 : réafficher une annonce suspecte, modifiée ou non analysée
+            // exige une confirmation explicite, revérifiée par le serveur.
+            if (!res.success && res.confirmationRequired) {
+              if (!window.confirm(`${res.error}\n\nConfirmez-vous avoir vérifié l'annonce et vouloir la réafficher ?`)) {
+                return { success: false, error: "Réaffichage annulé." };
+              }
+              return adminSetPropertyHidden(propertyId, false, true);
+            }
+            return res;
+          }, hidden ? "Annonce réaffichée." : "Annonce masquée.")
         }
       >
         {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}

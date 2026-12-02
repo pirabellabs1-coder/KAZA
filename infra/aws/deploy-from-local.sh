@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Déploiement complet depuis un poste local, sans GitHub :
-#   1. archive du code (fichiers suivis + nouveaux non ignorés) → S3
+#   1. archive du code du COMMIT (git archive, jamais le dossier de travail) → S3
 #   2. bundle serveur (compose, Caddy, migrations) → S3
 #      → chaque fichier est vérifié (présence + taille) AVANT toute construction
 #   3. build de l'image (sur l'EC2 par défaut, ou CodeBuild)
@@ -16,7 +16,7 @@
 #     déjà déposé et vérifié pour <TAG> et déploie, sans reconstruire.
 #     Refusé si le code local n'est plus celui de <TAG>.
 #
-# Pré-requis : aucune modification non commitée dans supabase/ et infra/aws/
+# Pré-requis : aucune modification non commitée dans supabase/ et infra/aws/ ; seul le commit est déployé.
 # (le bundle doit correspondre exactement au commit déployé).
 #
 # Fiabilité des transferts (incident du 29/11 : un bundle absent de S3 sans
@@ -132,13 +132,20 @@ fi
 # --- 1. Archive du code (déploiement complet seulement) ---------------------
 if [ -z "$RESUME_TAG" ]; then
   echo "==> Archive du code ($TAG, commit $COMMIT)"
-  git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done > "$TMP/files.txt"
-  tar czf "$TMP/source.tgz" -T "$TMP/files.txt"
+  # Le code de l'image vient du COMMIT (git archive), comme le bundle : l'image
+  # correspond exactement à commit.txt, et une modification non commitée du
+  # dossier de travail ne part jamais en production.
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "   (modifications locales non commitées ignorées : seul le commit $COMMIT est déployé)"
+  fi
+  mkdir -p "$TMP/src"
+  git archive "$COMMIT" | tar -x -C "$TMP/src"
   # CodeBuild attend un zip
-  (cd "$TMP" && mkdir src && tar xzf source.tgz -C src && cd src && python -c "import shutil; shutil.make_archive('../source', 'zip', '.')")
+  (cd "$TMP/src" && python -c "import shutil; shutil.make_archive('../source', 'zip', '.')")
   echo "$COMMIT" > "$TMP/commit.txt"
   s3_put "$TMP/source.zip" "build/source-$TAG.zip"
-  s3_put infra/aws/server/build-on-host.sh "build/build-on-host-$TAG.sh"
+  git show "$COMMIT:infra/aws/server/build-on-host.sh" > "$TMP/build-on-host.sh"
+  s3_put "$TMP/build-on-host.sh" "build/build-on-host-$TAG.sh"
   s3_put "$TMP/commit.txt" "build/commit-$TAG.txt"
 fi
 
@@ -148,11 +155,15 @@ if [ -n "$RESUME_TAG" ] && [ -n "$(s3_size "deploy/bundle-$TAG.tgz")" ]; then
   BUNDLE_SIZE="$(s3_size "deploy/bundle-$TAG.tgz")"
   echo "==> Bundle existant : deploy/bundle-$TAG.tgz ($BUNDLE_SIZE octets)"
 else
-  echo "==> Bundle serveur"
-  mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase"
-  cp infra/aws/server/* "$TMP/bundle/"
-  cp infra/aws/migrate.sh "$TMP/bundle/infra/aws/"
-  cp -r supabase/migrations supabase/seed.sql "$TMP/bundle/supabase/"
+  echo "==> Bundle serveur (depuis le commit $COMMIT)"
+  # Pris dans le COMMIT, jamais dans le dossier de travail : une migration
+  # écrite pendant un déploiement ne peut pas partir avec lui (incident du
+  # 02/12 : 00084 créée pendant le déploiement de C3 avait été emportée).
+  mkdir -p "$TMP/bundle/infra/aws" "$TMP/bundle/supabase" "$TMP/fromgit"
+  git archive "$COMMIT" infra/aws/server infra/aws/migrate.sh supabase/migrations supabase/seed.sql | tar -x -C "$TMP/fromgit"
+  cp "$TMP/fromgit/infra/aws/server/"* "$TMP/bundle/"
+  cp "$TMP/fromgit/infra/aws/migrate.sh" "$TMP/bundle/infra/aws/"
+  cp -r "$TMP/fromgit/supabase/migrations" "$TMP/fromgit/supabase/seed.sql" "$TMP/bundle/supabase/"
   tar czf "$TMP/bundle.tgz" -C "$TMP/bundle" .
   s3_put "$TMP/bundle.tgz" "deploy/bundle-$TAG.tgz"
   BUNDLE_SIZE="$(local_size "$TMP/bundle.tgz")"

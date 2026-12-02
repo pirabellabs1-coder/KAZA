@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/utils";
 
 import { VerificationPanel } from "./verification-panel";
+import { ModerationActions } from "../moderation-actions";
+import { getLatestVerifications, requiresModeratorConfirmation } from "@/lib/queries/admin-verifications";
 
 // =============================================================================
 // Kaabo — Détail d'une annonce (espace admin / centre de contrôle)
@@ -65,14 +67,16 @@ export default async function AdminPropertyDetailPage({
   const property = await getPropertyById(id);
   if (!property) notFound();
 
-  const [report, videosRes] = await Promise.all([
+  const [report, videosRes, moderationMap] = await Promise.all([
     getLatestVerification(id),
     createAdminClient()
       .from("property_videos")
       .select("id, video_url, duration_s")
       .eq("property_id", id)
       .order("created_at", { ascending: false }),
+    getLatestVerifications([id]),
   ]);
+  const moderation = moderationMap.get(id) ?? null;
   const videos = (videosRes.data ?? []) as { id: string; video_url: string; duration_s: number | null }[];
 
   const status = STATUS_LABELS[property.status] ?? {
@@ -158,6 +162,32 @@ export default async function AdminPropertyDetailPage({
 
       {/* Vérification anti-fraude */}
       <VerificationPanel propertyId={property.id} report={report} />
+
+      {/* C4 : décision de modération (règle unique de confirmation). Brouillons
+          exclus : un brouillon n'a pas été soumis (ou a été rejeté). */}
+      {property.status === "PENDING_REVIEW" && (
+        <div className="rounded-2xl border bg-white p-4">
+          <p className="mb-3 text-sm font-semibold text-kaza-navy">Décision de modération</p>
+          <ModerationActions
+            propertyId={property.id}
+            title={property.title}
+            ownerName={property.owner ? `${property.owner.firstName} ${property.owner.lastName}`.trim() : ""}
+            verification={
+              moderation
+                ? {
+                    status: moderation.status,
+                    verdict: moderation.verdict,
+                    riskScore: moderation.riskScore,
+                    rulesVersion: moderation.rulesVersion,
+                    stale: moderation.stale,
+                    findings: moderation.findings,
+                  }
+                : null
+            }
+            needsConfirmation={requiresModeratorConfirmation(moderation)}
+          />
+        </div>
+      )}
 
       {/* Caractéristiques */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
