@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
-import { isCronAuthorized } from "@/lib/cron/auth";
 import { runListingFreshness } from "@/lib/listings/freshness";
+import { runCronJob } from "@/lib/ops/cron";
 
 // =============================================================================
 // Kaabo — Cron : fraîcheur des annonces (quotidien)
@@ -18,14 +18,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isCronAuthorized(req)) {
-    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
-  }
-  try {
-    const result = await runListingFreshness();
-    return NextResponse.json({ ok: true, ...result });
-  } catch (err) {
-    console.error("[cron:listing-freshness]", err);
-    return NextResponse.json({ ok: false, error: "Échec du traitement." }, { status: 500 });
-  }
+  return runCronJob(req, "listing-freshness", async () => {
+    return { ...(await runListingFreshness()) };
+  });
 }

@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
-import { isCronAuthorized } from "@/lib/cron/auth";
 import { getPool } from "@/lib/db/pool";
+import { runCronJob } from "@/lib/ops/cron";
 import { enrichListingsWithNearby } from "@/lib/geo/nearby";
 import { hasRunningVerification, runListingVerification } from "@/lib/verification/run";
 import { RULES_VERSION } from "@/lib/verification/signals";
@@ -23,11 +23,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isCronAuthorized(req)) {
-    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
-  }
+  return runCronJob(req, "listing-enrich", enrich);
+}
 
+async function enrich(): Promise<Record<string, unknown>> {
   let verified = 0;
+  // Erreurs partielles : la tâche continue, mais l'exécution est marquée en
+  // échec (ok: false) pour que la surveillance la signale.
+  const failures: string[] = [];
   try {
     // C4 : toutes les annonces en attente sont analysées (avec ou sans photo :
     // les signaux de texte, d'adresse et de prix s'appliquent quand même), et
@@ -72,6 +75,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
   } catch (err) {
     console.error("[cron:listing-enrich] verification", err);
+    failures.push("verification");
   }
 
   let nearby = { done: 0, failed: 0 };
@@ -79,7 +83,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     nearby = await enrichListingsWithNearby(3);
   } catch (err) {
     console.error("[cron:listing-enrich] nearby", err);
+    failures.push("nearby");
   }
 
-  return NextResponse.json({ ok: true, verified, nearby });
+  return failures.length > 0
+    ? { ok: false, error: `échec partiel : ${failures.join(", ")}`, verified, nearby }
+    : { verified, nearby };
 }

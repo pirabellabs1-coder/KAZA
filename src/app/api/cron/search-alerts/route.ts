@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
 import { runSearchAlerts } from "@/lib/alerts/digest";
-import { isCronAuthorized } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/ops/cron";
 
 // =============================================================================
 // Kaabo — Cron : alertes de recherche (quotidien, Lot 2 C2)
@@ -15,14 +15,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isCronAuthorized(req)) {
-    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
-  }
-  try {
-    const result = await runSearchAlerts();
-    return NextResponse.json({ ok: true, ...result });
-  } catch (err) {
-    console.error("[cron:search-alerts]", err);
-    return NextResponse.json({ ok: false, error: "Échec du traitement." }, { status: 500 });
-  }
+  return runCronJob(req, "search-alerts", async () => {
+    return { ...(await runSearchAlerts()) };
+  });
 }

@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
 import { createAdminClient } from "@/lib/db/admin";
-import { isCronAuthorized } from "@/lib/cron/auth";
 import { autoReleaseDueEscrows } from "@/lib/escrow";
+import { runCronJob } from "@/lib/ops/cron";
 
 // =============================================================================
 // Kaabo — Cron : libération automatique des escrows arrivés à échéance
@@ -20,19 +20,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest): Promise<Response> {
-  if (!isCronAuthorized(req)) {
-    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
-  }
-
-  try {
+  return runCronJob(req, "release-escrow", async () => {
     const admin = createAdminClient();
-    const result = await autoReleaseDueEscrows(admin);
-    return NextResponse.json({ ok: true, ...result });
-  } catch (err) {
-    console.error("[cron:release-escrow]", err);
-    return NextResponse.json(
-      { ok: false, error: "Échec du traitement." },
-      { status: 500 }
-    );
-  }
+    return { ...(await autoReleaseDueEscrows(admin)) };
+  });
 }

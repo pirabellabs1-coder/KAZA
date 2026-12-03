@@ -5,7 +5,7 @@
 # 1. génère .env depuis SSM Parameter Store (/kaza/prod/*)
 # 2. applique les migrations SQL (psql, TLS vérifié)
 # 3. tire l'image et redémarre les conteneurs
-# 4. installe la crontab des tâches planifiées
+# 4. installe la crontab des tâches planifiées (dont la sonde d'exploitation)
 # =============================================================================
 set -euo pipefail
 cd /opt/kaza
@@ -69,7 +69,15 @@ DATABASE_URL="$(envval DATABASE_URL)"
 DATABASE_URL="${DATABASE_URL}?sslmode=verify-full&sslrootcert=/opt/kaza/rds-ca.pem" \
   bash ./infra/aws/migrate.sh
 
-# 4. Conteneurs
+# 4. Conteneurs. Les journaux du conteneur sont perdus quand il est recréé :
+#    on les archive d'abord (/var/log/kaza/app, root seul, 14 jours).
+mkdir -p /var/log/kaza/app && chmod 700 /var/log/kaza /var/log/kaza/app
+if docker inspect kaza-app-1 >/dev/null 2>&1; then
+  ARCHIVE="/var/log/kaza/app/app-before-deploy-$(date -u +%Y%m%dT%H%M%SZ).log.gz"
+  docker logs --timestamps kaza-app-1 2>&1 | gzip > "$ARCHIVE" || true
+  chmod 600 "$ARCHIVE" 2>/dev/null || true
+fi
+find /var/log/kaza/app -name 'app-*.log.gz' -mtime +14 -delete 2>/dev/null || true
 docker compose up -d --remove-orphans
 # Caddy ne relit pas son fichier tout seul : on recharge la configuration
 # (en-têtes de sécurité, redirections) sans couper les connexions.
@@ -92,6 +100,9 @@ SHELL=/bin/bash
 */15 * * * * root docker exec kaza-app-1 node -e "fetch('http://127.0.0.1:3000/api/cron/listing-enrich',{headers:{Authorization:'Bearer '+process.env.CRON_SECRET}}).then(r=>console.log(new Date().toISOString(),'listing-enrich',r.status))" >> /var/log/kaza-cron.log 2>&1
 # Sauvegarde de la base : instantané chaque nuit à 1 h UTC, 7 jours conservés.
 0 1 * * *  root bash /opt/kaza/backup-snapshot.sh >> /var/log/kaza-backup.log 2>&1
+# Observabilité : sonde du serveur + surveillance (5 min), test de restauration (dimanche).
+*/5 * * * * root bash /opt/kaza/ops-check.sh >/dev/null 2>> /var/log/kaza-ops.log
+40 3 * * 0 root bash /opt/kaza/restore-test.sh >> /var/log/kaza-restore-test.log 2>&1
 CRON
 chmod 644 /etc/cron.d/kaza
 
