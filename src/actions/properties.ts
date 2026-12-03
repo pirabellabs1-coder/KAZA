@@ -9,6 +9,7 @@
 // `/owner/properties`.
 // =============================================================================
 
+import { publicAddress } from "@/lib/queries/property-search";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@/lib/db/types";
 
@@ -218,7 +219,9 @@ export async function createProperty(
     price: parsed.data.price,
     listingType: parsed.data.listingType,
     propertyType: parsed.data.propertyType,
-    address: parsed.data.address,
+    // Adresse publique (quartier, ville) sauf accord du propriétaire : les
+    // partenaires abonnés ne reçoivent pas plus que ce que le site affiche.
+    address: publicAddress(data as unknown as Parameters<typeof publicAddress>[0], { strict: true }),
   });
 
   revalidatePath("/owner/properties");

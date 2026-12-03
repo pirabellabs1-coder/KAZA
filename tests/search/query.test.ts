@@ -149,23 +149,30 @@ describe("erreurs et compteurs", () => {
     assert.equal(r.total, 0);
   });
 
-  it("ancienne annonce sans ville : comptée pour chaque ville citée dans l'adresse, comme la recherche", async () => {
+  it("ancienne annonce sans ville : retrouvée par l'adresse seulement si elle est publique, compteur = recherche", async () => {
     const owner = (await pool.query<{ id: string }>(`SELECT id FROM users WHERE role = 'OWNER' ORDER BY created_at LIMIT 1`)).rows[0].id;
     const r = await pool.query<{ id: string }>(
       `INSERT INTO properties (owner_id, title, price, property_type, address, city, country_code, status, approved_at)
        VALUES ($1, 'TESTC1LEGACY', 40000, 'STUDIO', 'Zogbadjè, Abomey-Calavi', NULL, NULL, 'DRAFT', NULL) RETURNING id`,
       [owner],
     );
-    try {
-      await pool.query(`UPDATE properties SET status = 'AVAILABLE', approved_at = NOW() WHERE id = $1`, [r.rows[0].id]);
+    const id = r.rows[0].id;
+    const check = async (expectFound: boolean) => {
       const stats = await getGeoStats();
       for (const [slug, name] of [["abomey", "Abomey"], ["abomey-calavi", "Abomey-Calavi"]]) {
-        const total = (await searchPublicProperties({ city: name, countryCode: "BJ" })).total;
-        assert.ok(total >= 1, `${name} : l'annonce ancienne est trouvée`);
-        assert.equal(stats.cityCounts[slug], total, `${name} : compteur = total`);
+        const res = await searchPublicProperties({ city: name, countryCode: "BJ", perPage: 96 });
+        assert.equal(res.items.some((i) => i.id === id), expectFound, `${name} : annonce ${expectFound ? "trouvée" : "cachée"}`);
+        assert.equal(stats.cityCounts[slug], res.total, `${name} : compteur = total`);
       }
+    };
+    try {
+      await pool.query(`UPDATE properties SET status = 'AVAILABLE', approved_at = NOW() WHERE id = $1`, [id]);
+      // Adresse privée : elle ne doit pas servir à filtrer (oracle).
+      await check(false);
+      await pool.query(`UPDATE properties SET exact_location_public = true WHERE id = $1`, [id]);
+      await check(true);
     } finally {
-      await pool.query(`DELETE FROM properties WHERE id = $1`, [r.rows[0].id]);
+      await pool.query(`DELETE FROM properties WHERE id = $1`, [id]);
     }
   });
 

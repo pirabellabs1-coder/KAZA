@@ -48,6 +48,8 @@ import {
   type SearchFilters,
 } from "@/lib/queries/property-search";
 import {
+  DEFAULT_RADIUS_KM,
+  SEARCH_RADII_KM,
   hasSearchCriteria,
   parseSearchParams,
   toSearchQuery,
@@ -715,9 +717,6 @@ export default async function SearchPage({
                           ? `${CITY_COUNTS[city.slug]!.toLocaleString("fr-FR")} biens`
                           : "Bientôt"}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {(city.population / 1000).toFixed(0)}k hab.
-                      </span>
                     </div>
                     {AVG_PRICE_BY_CITY[city.slug] ? (
                       <div className="text-[11px] text-muted-foreground">
@@ -768,6 +767,9 @@ export default async function SearchPage({
                 {params.sort && <input type="hidden" name="sort" value={params.sort} />}
                 {params.view && <input type="hidden" name="view" value={params.view} />}
                 {params.perPage && <input type="hidden" name="perPage" value={params.perPage} />}
+                {/* « Autour d'un point » est un critère : il reste jusqu'à son retrait. */}
+                {params.near && <input type="hidden" name="near" value={params.near} />}
+                {params.radius && <input type="hidden" name="radius" value={params.radius} />}
 
                 <div className="space-y-5 px-5 py-5">
                   {/* Localisation */}
@@ -1082,8 +1084,45 @@ export default async function SearchPage({
               </div>
             </div>
 
+            {parsed.near && (
+              <div
+                className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-kaza-blue/30 bg-kaza-blue/5 px-3 py-2 text-sm"
+                data-testid="near-filter"
+              >
+                <MapPin className="size-4 text-kaza-blue" aria-hidden />
+                <span>
+                  Dans un rayon de <strong>{parsed.radiusKm} km</strong> autour du point choisi
+                  <span className="text-muted-foreground"> (distance à vol d&apos;oiseau, depuis la position affichée des logements)</span>
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  {SEARCH_RADII_KM.filter((r) => r !== parsed.radiusKm).map((r) => (
+                    <Link
+                      key={r}
+                      href={buildSearchUrl(params, { radius: r === DEFAULT_RADIUS_KM ? undefined : String(r) })}
+                      className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-kaza-navy hover:border-kaza-blue"
+                    >
+                      {r} km
+                    </Link>
+                  ))}
+                </span>
+                <Link
+                  href={buildSearchUrl(params, { near: undefined, radius: undefined })}
+                  className="ml-auto text-xs font-semibold text-kaza-blue hover:underline"
+                >
+                  Retirer
+                </Link>
+              </div>
+            )}
+
             {view === "map" && (
-              <ListingsMap markers={mapMarkers} total={totalResults} bbox={bbox} className="mb-6" />
+              <ListingsMap
+                markers={mapMarkers}
+                total={totalResults}
+                bbox={bbox}
+                near={parsed.near}
+                radiusKm={parsed.radiusKm}
+                className="mb-6"
+              />
             )}
 
             {(sort === "price-asc" || sort === "price-desc") && !listingTypeFilter && (

@@ -41,18 +41,6 @@ function has(list: string[], re: RegExp): boolean {
 }
 
 /** Découpe une adresse libre en quartier (1er segment) et ville (dernier utile). */
-function splitAddress(address: string): { neighborhood: string; city: string } {
-  const parts = address
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (parts.length === 0) return { neighborhood: "", city: "" };
-  const neighborhood = parts[0]!;
-  // Ville : avant-dernier segment si le dernier est un pays, sinon le dernier.
-  const city =
-    parts.length >= 3 ? parts[parts.length - 2]! : parts[parts.length - 1]!;
-  return { neighborhood, city };
-}
 
 export async function searchComparableProperties(
   query: string,
@@ -64,7 +52,7 @@ export async function searchComparableProperties(
     .from("properties")
     .select(
       `id, title, price, property_type, bedrooms, bathrooms, square_meters,
-       address, amenities,
+       city, neighborhood, amenities,
        photos:property_photos(photo_url, display_order),
        owner:users!owner_id(is_verified)`,
     )
@@ -76,7 +64,8 @@ export async function searchComparableProperties(
   const term = (query ?? "").trim();
   if (term) {
     const v = containsPattern(term);
-    q = q.or(`title.ilike.${v},address.ilike.${v}`);
+    // Jamais l'adresse saisie : elle n'est pas publique.
+    q = q.or(`title.ilike.${v},city.ilike.${v},neighborhood.ilike.${v}`);
   }
 
   const { data, error } = await q;
@@ -99,9 +88,8 @@ export async function searchComparableProperties(
         String(a).toLowerCase(),
       );
       const owner = Array.isArray(p.owner) ? p.owner[0] : p.owner;
-      const { neighborhood, city } = splitAddress(
-        (p.address as string | null) ?? "",
-      );
+      const neighborhood = (p.neighborhood as string | null) ?? "";
+      const city = (p.city as string | null) ?? "";
       return {
         id: p.id as string,
         title: p.title as string,

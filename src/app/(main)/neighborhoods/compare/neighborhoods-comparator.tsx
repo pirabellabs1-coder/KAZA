@@ -210,22 +210,6 @@ export function NeighborhoodsComparator({
                 stats={stats}
                 pick={(a) => a.securityGuard}
               />
-              <Row label="Ambiance">
-                {stats.map((s) => (
-                  <td key={s.slug} className="p-3">
-                    <span className="flex flex-wrap gap-1">
-                      {s.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize text-muted-foreground"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </span>
-                  </td>
-                ))}
-              </Row>
             </tbody>
           </table>
         </div>

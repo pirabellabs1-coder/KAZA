@@ -1,15 +1,14 @@
-import { createHash } from "node:crypto";
-
 /**
  * Confidentialité de la localisation.
  *
  * La position exacte d'un logement reste en base. Ce qui part vers le
  * navigateur est une position publique : exacte seulement si le propriétaire
- * l'a autorisé, sinon décalée de 120 à 350 m dans une direction stable.
+ * l'a autorisé, sinon décalée de 120 à 350 m.
  *
- * Le décalage est déterministe (dérivé de l'identifiant de l'annonce) : il ne
- * change jamais d'un affichage à l'autre, donc on ne peut pas retrouver la
- * vraie position en faisant la moyenne de plusieurs chargements.
+ * Le décalage est tiré au hasard une fois par annonce et stocké en base
+ * (migration 00087), jamais renvoyé : impossible à recalculer depuis
+ * l'identifiant, et stable d'un affichage à l'autre (faire la moyenne de
+ * plusieurs chargements ne rapproche pas de la vraie position).
  */
 
 export type LocationAccuracy = "GPS" | "PIN" | "CITY" | "VERIFIED";
@@ -23,43 +22,31 @@ export interface PublicPoint {
   radiusM: number;
 }
 
-const MIN_OFFSET_M = 120;
-const MAX_OFFSET_M = 350;
 export const APPROX_RADIUS_M = 400;
 
+/**
+ * Colonnes SQL de la position PUBLIQUE (migration 00087), à utiliser à la
+ * place de `p.location` dans toute requête dont le résultat part vers le
+ * navigateur, un partenaire ou un service tiers.
+ */
+export const PUBLIC_POINT_SQL = `ST_Y(p.public_location) AS pub_lat, ST_X(p.public_location) AS pub_lng`;
+
+/**
+ * Met en forme la position publique lue en base (`public_location`).
+ * Le calcul (décalage aléatoire stocké, jamais exposé) est fait par Postgres :
+ * l'application ne voit jamais le décalage et ne le recalcule pas.
+ * `public_location` est NULL pour une position « ville » : rien à placer.
+ */
 export function toPublicPoint(
-  id: string,
-  lat: number | null | undefined,
-  lng: number | null | undefined,
-  options: { exactAllowed?: boolean; accuracy?: string | null } = {},
+  pubLat: number | null | undefined,
+  pubLng: number | null | undefined,
+  exact: boolean | null | undefined,
 ): PublicPoint | null {
-  if (typeof lat !== "number" || typeof lng !== "number") return null;
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  // Une position « ville » n'est pas une position de logement : on ne la
-  // place pas sur la carte comme si c'en était une.
-  if (options.accuracy === "CITY") return null;
-
-  if (options.exactAllowed) {
-    return { lat: round(lat), lng: round(lng), exact: true, radiusM: 0 };
-  }
-
-  const digest = createHash("sha256").update(`kaabo-loc:${id}`).digest();
-  const angle = (digest.readUInt16BE(0) / 65535) * 2 * Math.PI;
-  const dist = MIN_OFFSET_M + (digest.readUInt16BE(2) / 65535) * (MAX_OFFSET_M - MIN_OFFSET_M);
-
-  const dLat = (dist * Math.cos(angle)) / 111_320;
-  const dLng = (dist * Math.sin(angle)) / (111_320 * Math.cos((lat * Math.PI) / 180));
-  return {
-    lat: round(lat + dLat, 4),
-    lng: round(lng + dLng, 4),
-    exact: false,
-    radiusM: APPROX_RADIUS_M,
-  };
-}
-
-function round(v: number, digits = 5): number {
-  const f = 10 ** digits;
-  return Math.round(v * f) / f;
+  if (typeof pubLat !== "number" || typeof pubLng !== "number") return null;
+  if (!Number.isFinite(pubLat) || !Number.isFinite(pubLng)) return null;
+  return exact
+    ? { lat: pubLat, lng: pubLng, exact: true, radiusM: 0 }
+    : { lat: pubLat, lng: pubLng, exact: false, radiusM: APPROX_RADIUS_M };
 }
 
 /** Distance à vol d'oiseau entre deux points (mètres). */

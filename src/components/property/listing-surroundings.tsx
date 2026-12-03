@@ -77,6 +77,22 @@ export async function ListingSurroundings({
         {accuracy && ACCURACY_LABEL[accuracy] && (
           <p className="mt-1 text-xs text-muted-foreground">Fiabilité de la position : {ACCURACY_LABEL[accuracy]}.</p>
         )}
+        {/* Itinéraire : calculé par OpenStreetMap (modes et couverture sous sa
+            responsabilité). Kaabo n'affiche aucun temps de trajet. */}
+        <p className="mt-1 text-xs text-muted-foreground">
+          <a
+            href={`https://www.openstreetmap.org/directions?route=%3B${point.lat}%2C${point.lng}#map=15/${point.lat}/${point.lng}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-kaza-blue hover:underline"
+            data-testid="directions-link"
+          >
+            Préparer l&apos;itinéraire sur OpenStreetMap
+          </a>
+          {point.exact
+            ? " (jusqu'au logement)."
+            : " (jusqu'au centre de la zone affichée : l'adresse exacte est communiquée par le propriétaire)."}
+        </p>
       </div>
 
       {groups.length > 0 && (

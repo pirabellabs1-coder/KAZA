@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getPool } from "@/lib/db/pool";
-import { toPublicPoint, type PublicPoint } from "@/lib/geo/public-location";
+import { PUBLIC_POINT_SQL, toPublicPoint, type PublicPoint } from "@/lib/geo/public-location";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import type { PublicProperty } from "@/lib/queries/properties";
 import { PUBLIC_LISTING_SQL } from "@/lib/listings/visibility";
@@ -53,6 +53,8 @@ export interface SearchFilters {
   confirmedWithinDays?: number;
   /** Zone visible de la carte : [ouest, sud, est, nord]. */
   bbox?: [number, number, number, number];
+  /** Autour d'un point : rayon en mètres, mesuré sur la position PUBLIQUE. */
+  near?: { lat: number; lng: number; radiusM: number };
   sort?: SearchSort;
   page?: number;
   perPage?: number;
@@ -92,14 +94,19 @@ function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; para
 
   if (f.q?.trim()) {
     add(
-      (i) => `(p.title ILIKE $${i} OR p.address ILIKE $${i} OR p.city ILIKE $${i} OR p.neighborhood ILIKE $${i})`,
+      // L'adresse saisie n'est cherchée que si elle est publique : sinon la
+      // recherche servirait d'oracle pour la reconstituer.
+      (i) =>
+        `(p.title ILIKE $${i} OR (p.exact_location_public AND p.address ILIKE $${i}) OR p.city ILIKE $${i} OR p.neighborhood ILIKE $${i})`,
       likePattern(f.q.trim()),
     );
   }
   if (f.city?.trim()) {
-    // `city` est renseignée pour les nouvelles annonces ; les anciennes n'ont
-    // que l'adresse texte.
-    add((i) => `(lower(p.city) = lower($${i}) OR (p.city IS NULL AND p.address ILIKE '%' || $${i} || '%'))`, f.city.trim());
+    add(
+      (i) =>
+        `(lower(p.city) = lower($${i}) OR (p.city IS NULL AND p.exact_location_public AND p.address ILIKE '%' || $${i} || '%'))`,
+      f.city.trim(),
+    );
   }
   if (f.neighborhoods?.length) {
     add((i) => `lower(p.neighborhood) = ANY($${i}::text[])`, f.neighborhoods.map((n) => n.toLowerCase()));
@@ -132,9 +139,20 @@ function buildWhere(f: SearchFilters, boosted: Set<string>): { sql: string; para
     const [w, s, e, n] = f.bbox;
     params.push(w, s, e, n);
     const i = params.length - 3;
+    // Position PUBLIQUE (00087) : filtrer sur la position exacte permettrait
+    // de l'encadrer en déplaçant la carte.
+    where.push(`p.public_location && ST_MakeEnvelope($${i}, $${i + 1}, $${i + 2}, $${i + 3}, 4326)`);
+  }
+  if (f.near && [f.near.lat, f.near.lng, f.near.radiusM].every((n) => Number.isFinite(n))) {
+    const r = Math.min(Math.max(f.near.radiusM, 100), 50_000);
+    // Pré-filtre en degrés (utilise l'index GiST de public_location), puis
+    // distance exacte en mètres.
+    const cosLat = Math.cos((Math.min(Math.abs(f.near.lat), 85) * Math.PI) / 180);
+    params.push(f.near.lng, f.near.lat, r, r / (111_320 * cosLat));
+    const i = params.length - 3;
     where.push(
-      `p.location IS NOT NULL AND p.location_accuracy IS DISTINCT FROM 'CITY'
-       AND p.location::geometry && ST_MakeEnvelope($${i}, $${i + 1}, $${i + 2}, $${i + 3}, 4326)`,
+      `p.public_location && ST_Expand(ST_SetSRID(ST_MakePoint($${i}, $${i + 1}), 4326), $${i + 3})
+       AND ST_DWithin(p.public_location::geography, ST_SetSRID(ST_MakePoint($${i}, $${i + 1}), 4326)::geography, $${i + 2})`,
     );
   }
   return { sql: where.join(" AND "), params };
@@ -195,8 +213,8 @@ interface Row {
   panorama_scenes: Array<{ url: string; label?: string }> | null;
   location_accuracy: string | null;
   exact_location_public: boolean;
-  lat: number | null;
-  lng: number | null;
+  pub_lat: number | null;
+  pub_lng: number | null;
   photos: string[] | null;
   owner_id: string | null;
   owner_first_name: string | null;
@@ -211,7 +229,7 @@ const SELECT = `
   p.status::text AS status, p.address, p.city, p.neighborhood, p.amenities,
   p.views_count, p.created_at, p.availability_confirmed_at,
   p.panorama_url, p.panorama_scenes, p.location_accuracy, p.exact_location_public,
-  ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
+  ${PUBLIC_POINT_SQL},
   (SELECT array_agg(ph.photo_url ORDER BY ph.display_order)
      FROM public.property_photos ph WHERE ph.property_id = p.id) AS photos,
   u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
@@ -252,10 +270,7 @@ function mapRow(r: Row, boosted: Set<string>): SearchResultItem {
           isVerified: Boolean(r.owner_verified),
         }
       : null,
-    point: toPublicPoint(r.id, r.lat, r.lng, {
-      exactAllowed: r.exact_location_public,
-      accuracy: r.location_accuracy,
-    }),
+    point: toPublicPoint(r.pub_lat, r.pub_lng, r.exact_location_public),
   };
 }
 
@@ -264,17 +279,25 @@ function mapRow(r: Row, boosted: Set<string>): SearchResultItem {
  * existent ; l'adresse complète seulement si le propriétaire l'a autorisé
  * (ou pour les anciennes annonces qui n'ont que ce champ).
  */
-export function publicAddress(r: {
-  address: string | null;
-  city: string | null;
-  neighborhood: string | null;
-  exact_location_public: boolean;
-}): string {
+export function publicAddress(
+  r: {
+    address: string | null;
+    city: string | null;
+    neighborhood: string | null;
+    exact_location_public: boolean;
+  },
+  /** strict : chaîne vide plutôt qu'un libellé si la zone est inconnue (API, webhooks). */
+  opts: { strict?: boolean } = {},
+): string {
   if (r.exact_location_public && r.address) return r.address;
   const parts = [r.neighborhood, r.city].filter(Boolean);
   if (parts.length > 0) return parts.join(", ");
-  return r.address ?? "";
+  // Jamais l'adresse saisie sans accord du propriétaire.
+  return opts.strict ? "" : ADDRESS_ON_REQUEST;
 }
+
+/** Libellé affiché quand ni quartier ni ville ne sont connus. */
+export const ADDRESS_ON_REQUEST = "Adresse communiquée par le propriétaire";
 
 export async function searchPublicProperties(filters: SearchFilters = {}): Promise<SearchResult> {
   const perPage = Math.min(Math.max(filters.perPage ?? 24, 1), 96);
@@ -359,17 +382,14 @@ export async function searchMapMarkers(filters: SearchFilters = {}): Promise<Map
     const rows = await getPool().query<Row>(
       `SELECT ${SELECT}
          FROM public.properties p LEFT JOIN public.users u ON u.id = p.owner_id
-        WHERE ${where} AND p.location IS NOT NULL AND p.location_accuracy IS DISTINCT FROM 'CITY'
+        WHERE ${where} AND p.public_location IS NOT NULL
         ORDER BY p.approved_at DESC, p.id
         LIMIT ${MAP_MARKER_LIMIT}`,
       params,
     );
     const out: MapMarker[] = [];
     for (const r of rows.rows) {
-      const point = toPublicPoint(r.id, r.lat, r.lng, {
-        exactAllowed: r.exact_location_public,
-        accuracy: r.location_accuracy,
-      });
+      const point = toPublicPoint(r.pub_lat, r.pub_lng, r.exact_location_public);
       if (!point) continue;
       out.push({
         id: r.id,

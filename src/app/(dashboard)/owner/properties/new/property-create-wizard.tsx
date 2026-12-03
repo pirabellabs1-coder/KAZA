@@ -976,9 +976,6 @@ function Step2Location() {
   const country = countryCode ? getCountryByCode(countryCode) : undefined;
   const city =
     countryCode && citySlug ? getCityBySlug(countryCode, citySlug) : undefined;
-  const neighborhood = city?.neighborhoods.find(
-    (n) => n.slug === neighborhoodSlug,
-  );
 
   // Bascule liste ↔ saisie libre. Initialisée depuis les valeurs du formulaire
   // (utile à la restauration d'un brouillon avec une ville/quartier hors liste).
@@ -1180,15 +1177,6 @@ function Step2Location() {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              {neighborhood && (
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {neighborhood.tags.map((t) => (
-                    <Badge key={t} variant="outline" className="text-[10px]">
-                      {t}
-                    </Badge>
-                  ))}
-                </div>
-              )}
             </>
           )}
           <FieldError message={formState.errors.neighborhoodName?.message} />

@@ -34,5 +34,6 @@ export function filtersFromParsed(p: ParsedSearch): SearchFilters {
     withVideo: p.video,
     publishedWithinDays: p.recent ? 30 : undefined,
     boostedOnly: p.premium,
+    near: p.near && p.radiusKm ? { ...p.near, radiusM: p.radiusKm * 1000 } : undefined,
   };
 }

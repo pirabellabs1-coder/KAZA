@@ -8,6 +8,7 @@
 
 import { getAllCities, getCountryByCode, type City, type Country } from "@/lib/geo/locations";
 import { SEARCH_AMENITIES } from "@/lib/search/amenities";
+import { DEFAULT_RADIUS_KM, SEARCH_RADII_KM } from "@/lib/search/limits";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -67,6 +68,9 @@ export interface ParsedSearch {
   page: number;
   /** Zone de carte : [ouest, sud, est, nord]. */
   bbox?: [number, number, number, number];
+  /** Recherche autour d'un point (arrondi à ~100 m), rayon en km. */
+  near?: { lat: number; lng: number };
+  radiusKm?: number;
   /** Bornes incohérentes : aucune requête n'est lancée. */
   invalid: { price: boolean; surface: boolean };
 }
@@ -112,6 +116,24 @@ function findCityByName(text: string, country: Country | null): City | undefined
   const t = fold(text);
   const pool = country ? country.cities : getAllCities();
   return pool.find((c) => fold(c.name) === t || fold(c.slug) === t);
+}
+
+export { DEFAULT_RADIUS_KM, SEARCH_RADII_KM };
+
+/** « lat,lng » → point arrondi à 3 décimales (~100 m), ou rien. */
+function parseNear(value: string | undefined): { lat: number; lng: number } | undefined {
+  if (!value || !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(value)) return undefined;
+  const n = value.split(",").map((x) => Number(x.trim()));
+  if (n.length !== 2 || n.some((x) => !Number.isFinite(x))) return undefined;
+  const [lat, lng] = n;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return undefined;
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return { lat: r(lat), lng: r(lng) };
+}
+
+function parseRadius(value: string | undefined): number {
+  const n = Number(value);
+  return (SEARCH_RADII_KM as readonly number[]).includes(n) ? n : DEFAULT_RADIUS_KM;
 }
 
 function parseBbox(value: string | undefined): [number, number, number, number] | undefined {
@@ -197,6 +219,7 @@ export function parseSearchParams(raw: RawSearchParams): ParsedSearch {
   const page = Math.max(1, Math.floor(Number(one(raw, "page"))) || 1);
 
   // `targets` (ancien filtre étudiant) est volontairement ignoré.
+  const near = parseNear(one(raw, "near"));
   return {
     q,
     country,
@@ -219,7 +242,10 @@ export function parseSearchParams(raw: RawSearchParams): ParsedSearch {
     view,
     perPage,
     page,
-    bbox: view === "map" ? parseBbox(one(raw, "bbox")) : undefined,
+    // Rayon et zone visible ne se cumulent pas : le rayon l'emporte.
+    bbox: view === "map" && !near ? parseBbox(one(raw, "bbox")) : undefined,
+    near,
+    radiusKm: near ? parseRadius(one(raw, "radius")) : undefined,
     invalid: {
       price: minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice,
       surface: minSurface !== undefined && maxSurface !== undefined && minSurface > maxSurface,
@@ -251,6 +277,8 @@ export interface SearchQuery {
   perPage?: string;
   page?: string;
   bbox?: string;
+  near?: string;
+  radius?: string;
 }
 
 export function toSearchQuery(p: ParsedSearch): SearchQuery {
@@ -280,6 +308,8 @@ export function toSearchQuery(p: ParsedSearch): SearchQuery {
     perPage: p.perPage === 24 ? undefined : String(p.perPage),
     page: p.page > 1 ? String(p.page) : undefined,
     bbox: p.bbox?.join(","),
+    near: p.near ? `${p.near.lat},${p.near.lng}` : undefined,
+    radius: p.near && p.radiusKm !== DEFAULT_RADIUS_KM ? String(p.radiusKm) : undefined,
   };
   for (const k of Object.keys(q) as (keyof SearchQuery)[]) if (q[k] === undefined) delete q[k];
   return q;
@@ -304,6 +334,7 @@ export function hasSearchCriteria(p: ParsedSearch): boolean {
       p.premium ||
       p.vr360 ||
       p.video ||
-      p.recent,
+      p.recent ||
+      p.near,
   );
 }

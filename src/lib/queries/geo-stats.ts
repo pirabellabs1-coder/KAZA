@@ -9,7 +9,7 @@ import { PUBLIC_LISTING_SQL } from "@/lib/listings/visibility";
 //
 // Lot 2, C1 : une seule requête groupée (au lieu de charger toutes les
 // annonces), avec la même règle de visibilité et la même correspondance de
-// ville que la recherche (`city`, sinon l'adresse pour les anciennes annonces).
+// ville que la recherche (`city`, sinon l'adresse si elle est publique, pour les anciennes annonces).
 // Ainsi le compteur d'une ville égale le total affiché par /search pour elle.
 // =============================================================================
 
@@ -59,7 +59,7 @@ export async function getGeoStats(): Promise<GeoStats> {
       `SELECT p.country_code,
               lower(p.city) AS city,
               lower(p.neighborhood) AS neighborhood,
-              CASE WHEN p.city IS NULL THEN lower(p.address) END AS address,
+              CASE WHEN p.city IS NULL AND p.exact_location_public THEN lower(p.address) END AS address,
               (p.listing_type::text IS DISTINCT FROM 'SALE') AS is_rent,
               count(*) AS n,
               sum(p.price) FILTER (WHERE p.price > 0 AND p.listing_type::text IS DISTINCT FROM 'SALE') AS rent_sum,

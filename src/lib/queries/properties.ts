@@ -100,7 +100,7 @@ export async function listPublicProperties(
   if (options.minPrice) q = q.gte("price", options.minPrice);
   if (options.maxPrice) q = q.lte("price", options.maxPrice);
   if (options.minBedrooms) q = q.gte("bedrooms", options.minBedrooms);
-  if (options.city) q = q.ilike("address", `%${options.city}%`);
+  if (options.city) q = q.ilike("city", options.city);
 
   // Les annonces boostées (boost actif) remontent en tête. On charge les ids
   // boostés en parallèle de la requête principale.
@@ -172,7 +172,8 @@ function displayAddress(
   const parts = [row.neighborhood, row.city].filter(
     (x): x is string => typeof x === "string" && x.trim().length > 0,
   );
-  return parts.length > 0 ? parts.join(", ") : address;
+  // Jamais l'adresse saisie sans accord du propriétaire.
+  return parts.length > 0 ? parts.join(", ") : "Adresse communiquée par le propriétaire";
 }
 
 /** Récupère une propriété par id, avec toutes ses photos */

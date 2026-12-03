@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@/lib/db/types";
 
 import { createClient } from "@/lib/db/server";
 import { isPubliclyVisible } from "@/lib/listings/visibility";
+import { publicAddress } from "@/lib/queries/property-search";
 
 // =============================================================================
 // Kaabo — Queries activité locataire / étudiant (server-side)
@@ -179,7 +180,7 @@ export async function listTenantVisits(
       `
       id, requested_date, requested_time, message, status, created_at,
       property:properties (
-        id, title, address,
+        id, title, address, city, neighborhood, exact_location_public,
         photos:property_photos(photo_url, display_order)
       )
     `,
@@ -219,6 +220,9 @@ export async function listTenantVisits(
         id: string;
         title: string;
         address: string | null;
+        city: string | null;
+        neighborhood: string | null;
+        exact_location_public: boolean;
         photos:
           | Array<{ photo_url: string; display_order: number | null }>
           | null;
@@ -236,7 +240,12 @@ export async function listTenantVisits(
         property: {
           id: property.id,
           title: property.title,
-          address: property.address ?? "",
+          // L'adresse saisie n'est donnée qu'une fois la visite confirmée par
+          // le propriétaire : une simple demande ne doit pas la révéler.
+          address:
+            r.status === "CONFIRMED" || r.status === "COMPLETED"
+              ? (property.address ?? "")
+              : publicAddress(property),
           primaryPhotoUrl: photos[0]?.photo_url ?? DEFAULT_PHOTO,
         },
       };

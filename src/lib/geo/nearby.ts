@@ -2,7 +2,7 @@ import "server-only";
 
 import { getPool } from "@/lib/db/pool";
 
-import { haversineM, toPublicPoint } from "./public-location";
+import { haversineM, PUBLIC_POINT_SQL, toPublicPoint } from "./public-location";
 
 // =============================================================================
 // Lieux proches d'une annonce (« environnement »).
@@ -164,19 +164,18 @@ export async function enrichListingsWithNearby(batch = 3, maxAgeDays = 90): Prom
   const pool = getPool();
   const rows = await pool.query<{
     id: string;
-    lat: number;
-    lng: number;
+    pub_lat: number | null;
+    pub_lng: number | null;
     exact_location_public: boolean;
-    location_accuracy: string | null;
   }>(
-    `SELECT p.id, ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
-            p.exact_location_public, p.location_accuracy
+    // Relevé autour de la position PUBLIQUE : Overpass est un service tiers.
+    `SELECT p.id, ${PUBLIC_POINT_SQL}, p.exact_location_public
        FROM public.properties p
        LEFT JOIN public.property_nearby n ON n.property_id = p.id
-      WHERE p.location IS NOT NULL
-        AND p.location_accuracy IS DISTINCT FROM 'CITY'
+      WHERE p.public_location IS NOT NULL
         AND p.status IN ('AVAILABLE', 'PENDING_REVIEW')
         AND (n.property_id IS NULL
+             OR n.status = 'STALE'
              OR n.fetched_at < NOW() - ($2::int * INTERVAL '1 day')
              OR (n.status = 'ERROR' AND n.fetched_at < NOW() - INTERVAL '1 hour'))
       ORDER BY n.fetched_at NULLS FIRST, p.created_at DESC
@@ -187,10 +186,7 @@ export async function enrichListingsWithNearby(batch = 3, maxAgeDays = 90): Prom
   let done = 0;
   let failed = 0;
   for (const r of rows.rows) {
-    const point = toPublicPoint(r.id, r.lat, r.lng, {
-      exactAllowed: r.exact_location_public,
-      accuracy: r.location_accuracy,
-    });
+    const point = toPublicPoint(r.pub_lat, r.pub_lng, r.exact_location_public);
     if (!point) continue;
     let pois: NearbyPoi[] = [];
     let status: "DONE" | "ERROR" = "DONE";
@@ -223,19 +219,23 @@ export interface ListingPlace {
   poisFetchedAt: string | null;
 }
 
-/** Position publique et lieux proches d'une annonce, pour sa fiche. */
+/**
+ * Position publique et lieux proches d'une annonce, pour sa fiche.
+ * PRÉCONDITION : l'appelant a vérifié que l'annonce est visible
+ * (getViewablePropertyById) ; cette fonction ne filtre pas le statut.
+ */
 export async function getListingPlace(propertyId: string): Promise<ListingPlace | null> {
   try {
     const r = await getPool().query<{
-      lat: number | null;
-      lng: number | null;
+      pub_lat: number | null;
+      pub_lng: number | null;
       exact_location_public: boolean;
       location_accuracy: string | null;
       pois: NearbyPoi[] | null;
       status: string | null;
       fetched_at: Date | null;
     }>(
-      `SELECT ST_Y(p.location::geometry) AS lat, ST_X(p.location::geometry) AS lng,
+      `SELECT ${PUBLIC_POINT_SQL},
               p.exact_location_public, p.location_accuracy, n.pois, n.status, n.fetched_at
          FROM public.properties p
          LEFT JOIN public.property_nearby n ON n.property_id = p.id
@@ -245,10 +245,7 @@ export async function getListingPlace(propertyId: string): Promise<ListingPlace 
     const row = r.rows[0];
     if (!row) return null;
     return {
-      point: toPublicPoint(propertyId, row.lat, row.lng, {
-        exactAllowed: row.exact_location_public,
-        accuracy: row.location_accuracy,
-      }),
+      point: toPublicPoint(row.pub_lat, row.pub_lng, row.exact_location_public),
       accuracy: row.location_accuracy,
       pois: row.status === "DONE" || (row.pois?.length ?? 0) > 0 ? (row.pois ?? []) : [],
       poisFetchedAt: row.fetched_at ? row.fetched_at.toISOString() : null,
