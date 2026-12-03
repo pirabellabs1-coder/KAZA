@@ -1,0 +1,7 @@
+# Scripts et fichiers exécutés sur Linux (EC2, Docker) : toujours en LF.
+*.sh            text eol=lf
+*.sql           text eol=lf
+*.yml           text eol=lf
+Dockerfile      text eol=lf
+Caddyfile       text eol=lf
+infra/**        text eol=lf

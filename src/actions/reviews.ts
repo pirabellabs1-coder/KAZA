@@ -10,14 +10,16 @@ import "server-only";
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { awardPoints } from "@/lib/points/award";
 import type { Rating } from "@/types/properties";
 
-import { createNotification, type ActionResult } from "./notifications";
+import { notifyUser } from "@/lib/notifications/events";
+
+import { type ActionResult } from "./notifications";
 
 // TODO: type manquant - voir note dans `properties.ts`.
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -29,8 +31,8 @@ async function getLooseClient(): Promise<SupabaseClient> {
 // ---------------------------------------------------------------------------
 
 const createReviewSchema = z.object({
-  targetUserId: z.string().uuid("Utilisateur cible invalide."),
-  rentalId: z.string().uuid("Location invalide."),
+  targetUserId: z.guid("Utilisateur cible invalide."),
+  rentalId: z.guid("Location invalide."),
   rating: z
     .number()
     .int("La note doit etre un entier.")
@@ -152,12 +154,15 @@ export async function createReview(
     };
   }
 
-  await createNotification(supabase, {
+  await notifyUser({
     userId: parsed.data.targetUserId,
-    type: "REVIEW_RECEIVED",
-    title: "Nouvel avis recu",
-    body: `Vous avez recu une note de ${parsed.data.rating}/5.`,
-    link: `/profile`,
+    actorId: user.id,
+    type: "review_received",
+    title: "Nouvel avis reçu",
+    body: `Vous avez reçu une note de ${parsed.data.rating}/5.`,
+    link: "/profile",
+    eventRef: `review:${user.id}:${parsed.data.targetUserId}`,
+    email: false,
   });
 
   // Points Kaabo : avis donné (+25 à l'auteur de l'avis).
@@ -232,7 +237,7 @@ export interface SubmitReviewInput {
 }
 
 const submitReviewSchema = z.object({
-  rentalId: z.string().uuid("Location invalide."),
+  rentalId: z.guid("Location invalide."),
   rating: z
     .number()
     .int("La note doit être un entier.")
@@ -332,12 +337,15 @@ export async function submitReview(
     };
   }
 
-  await createNotification(supabase, {
+  await notifyUser({
     userId: ownerId,
-    type: "REVIEW_RECEIVED",
+    actorId: user.id,
+    type: "review_received",
     title: "Nouvel avis reçu",
     body: `Vous avez reçu une note de ${parsed.data.rating}/5.`,
-    link: `/profile`,
+    link: "/profile",
+    eventRef: `review:${user.id}:${ownerId}`,
+    email: false,
   });
 
   revalidatePath(`/properties/${rental.property_id}`);

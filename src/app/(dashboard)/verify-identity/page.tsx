@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, ShieldCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMyVerification } from "@/actions/verification";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 
 import { VerificationWizard } from "./verification-wizard";

@@ -2,9 +2,9 @@
 
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { COUNTRIES } from "@/lib/geo/locations";
 
 // =============================================================================
@@ -104,7 +104,8 @@ export async function getNeighborhoodComparison(
     .select(
       "address, price, listing_type, square_meters, property_type, amenities",
     )
-    .eq("status", "AVAILABLE");
+    .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const props = (data ?? []) as any[];

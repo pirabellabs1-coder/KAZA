@@ -53,7 +53,7 @@ L'équipe Kaabo`,
       heading: subject,
       intro: name ? `Bonjour ${name},` : "Bonjour,",
       paragraphs: [
-        "Nous sommes ravis de vous compter parmi nous. Kaabo simplifie la location immobilière en Afrique : annonces vérifiées, contact direct avec les propriétaires, et paiements 100% sécurisés.",
+        "Nous sommes ravis de vous compter parmi nous. Sur Kaabo, chaque annonce est relue par notre équipe avant publication, et vous échangez directement avec les propriétaires.",
         "Pour commencer, connectez-vous à votre tableau de bord et complétez votre profil.",
       ],
       button: { label: "Accéder à mon tableau de bord", url: `${APP_URL}/dashboard` },
@@ -567,12 +567,12 @@ export function referralInviteTemplate(params: {
 
 ${inviterName} vous invite à rejoindre Kaabo. Inscrivez-vous avec le code de parrainage ${code} pour profiter d'avantages exclusifs : ${signupUrl}
 
-Besoin d'aide ? immobilierkaza@gmail.com`,
+Besoin d'aide ? contact@immo-kaabo.com`,
     html: buildEmail({
       preheader: `${inviterName} vous invite à rejoindre Kaabo`,
       heading: `${inviterName} vous invite sur Kaabo`,
       paragraphs: [
-        `${inviterName} pense que Kaabo pourrait vous être utile : annonces vérifiées, contact direct avec les propriétaires et paiements 100% sécurisés.`,
+        `${inviterName} pense que Kaabo pourrait vous être utile : des annonces relues avant publication et un contact direct avec les propriétaires.`,
       ],
       rows: [{ label: "Votre code de parrainage", value: code }],
       button: { label: "Créer mon compte Kaabo", url: signupUrl },

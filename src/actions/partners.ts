@@ -3,7 +3,7 @@
 import "server-only";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import {
@@ -129,7 +129,7 @@ export async function submitPartnerApplication(
   }
 
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,

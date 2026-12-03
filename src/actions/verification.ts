@@ -23,10 +23,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { generateOtp, hashOtp, sendSms } from "@/lib/sms/twilio";
 import { writeAuditLog } from "@/lib/audit/write-log";
 

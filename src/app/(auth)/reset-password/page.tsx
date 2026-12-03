@@ -1,15 +1,9 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ResetPasswordForm } from "./reset-password-form";
-
-export const metadata: Metadata = {
-  title: "Réinitialiser le mot de passe — Kaabo",
-};
-
+/**
+ * L'ancien lien de réinitialisation (Supabase) n'existe plus : la
+ * réinitialisation se fait par code email sur /forgot-password.
+ */
 export default function ResetPasswordPage() {
-  return (
-    <div className="mx-auto w-full max-w-md">
-      <ResetPasswordForm />
-    </div>
-  );
+  redirect("/forgot-password");
 }

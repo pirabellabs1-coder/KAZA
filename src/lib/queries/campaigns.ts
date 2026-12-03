@@ -2,7 +2,7 @@ import "server-only";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Campagnes de communication (admin)

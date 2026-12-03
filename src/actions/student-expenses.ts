@@ -9,13 +9,14 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { escrowLive } from "@/lib/payments/availability";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { randomUUID } from "node:crypto";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { createPayment } from "@/lib/payments";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 import { walletDebit, walletRefund } from "@/lib/wallet/spend";
@@ -28,7 +29,7 @@ export interface ActionResult {
 }
 
 const expenseSchema = z.object({
-  groupId: z.string().uuid(),
+  groupId: z.guid(),
   title: z.string().trim().min(2, "Titre requis").max(160),
   category: z.enum([
     "RENT",
@@ -40,7 +41,7 @@ const expenseSchema = z.object({
     "OTHER",
   ]),
   amount: z.number().positive("Montant invalide"),
-  paidBy: z.string().uuid(),
+  paidBy: z.guid(),
   expenseDate: z.string().optional().default(""),
 });
 
@@ -196,6 +197,7 @@ export async function initiateExpenseShareCheckout(
   shareId: string,
   momo: MomoCheckoutFields,
 ): Promise<ShareCheckoutResult> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   if (!shareId) return { success: false, error: "Part introuvable." };
   if (!momo?.phone?.trim() || !momo?.network) {
     return { success: false, error: "Opérateur et numéro Mobile Money requis." };
@@ -293,6 +295,7 @@ export async function initiateExpenseShareCheckout(
 export async function payExpenseShareFromWallet(
   shareId: string,
 ): Promise<ShareCheckoutResult> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   if (!shareId) return { success: false, error: "Part introuvable." };
   const user = await getCurrentDisplayUser();
   if (!user) return { success: false, error: "Vous devez être connecté." };
@@ -400,6 +403,7 @@ export async function payExpenseShareInstallmentFromWallet(
   shareId: string,
   amountFcfa: number,
 ): Promise<ShareCheckoutResult> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   if (!shareId) return { success: false, error: "Part introuvable." };
   const amt = Math.round(Number(amountFcfa) || 0);
   if (amt <= 0) return { success: false, error: "Montant invalide." };

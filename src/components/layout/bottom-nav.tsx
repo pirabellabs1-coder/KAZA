@@ -41,8 +41,23 @@ function isActive(pathname: string, item: NavItem): boolean {
  * Barre de navigation fixe en bas, visible uniquement sur mobile (`md:hidden`).
  * Hauteur 64px, respecte la safe-area-inset-bottom pour les écrans à encoche.
  */
+/** Pages où la barre est masquée (parcours d'authentification, plein écran). */
+const HIDDEN_PREFIXES = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/admin-login",
+  "/maintenance",
+];
+
 export function BottomNav() {
   const pathname = usePathname();
+
+  // « /console-… » : adresse secrète du portail administrateur.
+  if (pathname.startsWith("/console-") || HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return null;
+  }
 
   return (
     <nav

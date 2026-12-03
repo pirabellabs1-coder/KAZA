@@ -7,6 +7,7 @@ import {
   MapPin,
   Twitter,
 } from "lucide-react";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 import { CountryFlag } from "@/components/shared/country-flag";
 import { InlineNewsletter } from "@/components/marketing/inline-newsletter";
@@ -83,9 +84,7 @@ export function Footer() {
           {/* Marque Kaabo (col 1) */}
           <div className="space-y-5 lg:col-span-1">
             <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white">
-                <span className="font-bold text-kaza-navy">K</span>
-              </div>
+              <KaaboMark variant="white" className="size-10" />
               <span className="font-heading text-2xl font-bold">Kaabo</span>
             </Link>
             <p className="text-sm leading-relaxed text-white/70">
@@ -189,18 +188,18 @@ export function Footer() {
             </ul>
             <div className="mt-6 space-y-2 text-xs text-white/60">
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="flex items-center gap-2 transition-colors hover:text-kaza-green"
               >
                 <Mail className="size-3.5" />
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="flex items-center gap-2 transition-colors hover:text-kaza-green"
               >
                 <Mail className="size-3.5" />
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="size-3.5" />

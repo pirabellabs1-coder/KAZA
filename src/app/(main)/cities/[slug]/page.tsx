@@ -10,7 +10,7 @@ import {
   type City,
   type Country,
 } from "@/lib/geo/locations";
-import { listPublicProperties } from "@/lib/queries/properties";
+import { searchPublicProperties } from "@/lib/queries/property-search";
 import { PropertyCard } from "@/components/property/property-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,7 +92,12 @@ export default async function CityPage({
   // Annonces réelles de cette ville (filtre ilike sur l'adresse). Pas de
   // données fictives : si la requête échoue ou ne renvoie rien, on affiche un
   // empty-state honnête.
-  const properties = await listPublicProperties({ city: city.name, limit: 12 });
+  // Lot 2, C1 : même requête que /search (même règle, même total).
+  const { items: properties, total, ok: searchOk } = await searchPublicProperties({
+    city: city.name,
+    countryCode: country.code,
+    perPage: 12,
+  });
 
   return (
     <div className="bg-white">
@@ -178,7 +183,7 @@ export default async function CityPage({
               href={`/search?country=${country.code}&city=${city.slug}`}
               className="group inline-flex items-center gap-2 rounded-full border border-kaza-navy/20 px-5 py-2.5 text-sm font-semibold text-kaza-navy transition-all hover:border-kaza-navy hover:bg-kaza-navy hover:text-white"
             >
-              Voir plus
+              {total > properties.length ? `Voir les ${total} annonces` : "Voir plus"}
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
             </Link>
           )}
@@ -213,12 +218,20 @@ export default async function CityPage({
               <Building2 className="size-6" aria-hidden />
             </div>
             <h3 className="font-heading text-xl font-bold text-kaza-navy">
-              Pas encore d&apos;annonce à {city.name}
+              {searchOk
+                ? <>Pas encore d&apos;annonce à {city.name}</>
+                : "La recherche est momentanément indisponible"}
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Aucune annonce n&apos;est publiée dans cette ville pour le moment.
-              Lancez une recherche élargie ou créez une alerte pour être prévenu
-              dès qu&apos;un bien correspond à vos critères.
+              {searchOk ? (
+                <>
+                  Aucune annonce n&apos;est publiée dans cette ville pour le moment.
+                  Lancez une recherche élargie ou créez une alerte pour être prévenu
+                  dès qu&apos;un bien correspond à vos critères.
+                </>
+              ) : (
+                "Réessayez dans quelques instants."
+              )}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Button

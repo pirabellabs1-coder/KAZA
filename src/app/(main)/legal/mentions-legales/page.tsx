@@ -57,10 +57,10 @@ export default function MentionsLegalesPage() {
             droit béninois et aux actes uniformes de l&apos;OHADA. Contact
             juridique :{" "}
             <a
-              href="mailto:immobilierkaza@gmail.com"
+              href="mailto:contact@immo-kaabo.com"
               className="font-medium text-kaza-blue hover:underline"
             >
-              immobilierkaza@gmail.com
+              contact@immo-kaabo.com
             </a>
           </p>
         </aside>
@@ -72,7 +72,7 @@ export default function MentionsLegalesPage() {
             </h2>
             <p className="mt-3 text-muted-foreground">
               La plateforme Kaabo, accessible à l&apos;adresse{" "}
-              <span className="font-medium">https://kaza.africa</span>, est
+              <span className="font-medium">https://immo-kaabo.com</span>, est
               éditée et exploitée exclusivement par la société :
             </p>
             <dl className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-border bg-gray-50 p-5 text-sm sm:grid-cols-[200px_1fr]">
@@ -112,10 +112,10 @@ export default function MentionsLegalesPage() {
               <dt className="font-medium text-foreground">Courriel</dt>
               <dd className="text-muted-foreground">
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </dd>
               <dt className="font-medium text-foreground">Marque exploitée</dt>
@@ -160,10 +160,10 @@ export default function MentionsLegalesPage() {
               Le directeur de la publication est <strong>Le Gérant</strong> de
               PIRABEL LABS SARL, joignable à l&apos;adresse{" "}
               <a
-                href="mailto:immobilierkaza@gmail.com"
+                href="mailto:contact@immo-kaabo.com"
                 className="font-medium text-kaza-blue hover:underline"
               >
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
               .
             </p>
@@ -302,20 +302,20 @@ export default function MentionsLegalesPage() {
                 <Building2 className="mr-2 inline size-4 text-kaza-blue" />
                 <strong className="text-foreground">Support général :</strong>{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </li>
               <li>
                 <Building2 className="mr-2 inline size-4 text-kaza-blue" />
                 <strong className="text-foreground">Aide utilisateur :</strong>{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </li>
               <li>
@@ -324,20 +324,20 @@ export default function MentionsLegalesPage() {
                   Données personnelles (DPO) :
                 </strong>{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </li>
               <li>
                 <Building2 className="mr-2 inline size-4 text-kaza-blue" />
                 <strong className="text-foreground">Juridique :</strong>{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </li>
             </ul>

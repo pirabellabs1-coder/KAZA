@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Carrières chez Kaabo",
     description:
-      "Rejoignez l'équipe Kaabo et construisez la plus grande plateforme d'immobilier d'Afrique.",
+      "Rejoignez l'équipe Kaabo et construisez une plateforme immobilière fiable pour l'Afrique de l'Ouest.",
     type: "website",
   },
 };
@@ -207,7 +207,7 @@ export default async function CarrieresPage() {
           <FadeIn>
             <Badge className="mb-6 inline-flex border-0 bg-white/15 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-white backdrop-blur-md">
               <Briefcase className="mr-2 size-3 text-kaza-green" />
-              Recrutement ouvert
+              {offersCount > 0 ? "Recrutement ouvert" : "Carrières"}
             </Badge>
             <h1 className="max-w-4xl font-heading text-5xl font-bold leading-[1.05] text-white drop-shadow-lg sm:text-6xl lg:text-7xl">
               Construisons l&apos;
@@ -217,8 +217,8 @@ export default async function CarrieresPage() {
               de l&apos;immobilier africain ensemble
             </h1>
             <p className="mt-8 max-w-2xl text-lg text-white/85 sm:text-xl">
-              Nous construisons la plus grande plateforme d&apos;immobilier
-              d&apos;Afrique de l&apos;Ouest. Si vous voulez avoir un impact
+              Nous construisons une plateforme immobilière fiable pour
+              l&apos;Afrique de l&apos;Ouest, en commençant par le Bénin. Si vous voulez avoir un impact
               tangible et mesurable, vous êtes au bon endroit.
             </p>
             <div className="mt-10 flex flex-wrap gap-4">
@@ -362,8 +362,8 @@ export default async function CarrieresPage() {
                 </h2>
                 <p className="mt-3 text-base text-muted-foreground">
                   {offersCount > 0
-                    ? `${offersCount} opportunité${offersCount > 1 ? "s" : ""} à pourvoir. Réponse garantie sous 48h.`
-                    : "Réponse garantie sous 48h sur toutes les candidatures spontanées."}
+                    ? `${offersCount} opportunité${offersCount > 1 ? "s" : ""} à pourvoir.`
+                    : "Aucun poste n'est ouvert actuellement."}
                 </p>
               </div>
             </div>
@@ -378,13 +378,13 @@ export default async function CarrieresPage() {
                 Aucune ouverture pour l&apos;instant
               </h3>
               <p className="mt-3 text-base text-muted-foreground">
-                Nous embauchons en continu. Envoyez votre candidature spontanée
+                Vous pouvez envoyer une candidature spontanée
                 à{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="font-semibold text-kaza-blue hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
                 .
               </p>
@@ -528,9 +528,9 @@ export default async function CarrieresPage() {
               size="lg"
               className="h-12 rounded-full bg-kaza-green px-8 text-base font-semibold hover:bg-kaza-green/90"
             >
-              <a href="mailto:immobilierkaza@gmail.com?subject=Candidature%20spontan%C3%A9e">
+              <a href="mailto:contact@immo-kaabo.com?subject=Candidature%20spontan%C3%A9e">
                 <Mail className="mr-2 size-4" />
-                immobilierkaza@gmail.com
+                contact@immo-kaabo.com
               </a>
             </Button>
             <Button

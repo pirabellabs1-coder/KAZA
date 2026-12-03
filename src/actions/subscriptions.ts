@@ -10,10 +10,11 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { paymentsLive } from "@/lib/payments/availability";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { createPayment } from "@/lib/payments";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 import { PLAN_DETAILS } from "@/lib/queries/subscriptions";
@@ -83,6 +84,13 @@ export async function subscribeToPlan(
   const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
   const periodLabel = `${now.toLocaleDateString("fr-FR")} → ${periodEnd.toLocaleDateString("fr-FR")}`;
   const isWalletPayment = paymentMethod === "wallet";
+
+  // Un plan payant ne s'active que par débit du solde Kaabo. Les autres
+  // moyens passent par un paiement confirmé par le prestataire (webhook) et
+  // ne doivent jamais créer d'abonnement actif ici sans encaissement.
+  if (priceFcfa > 0 && !isWalletPayment) {
+    return { success: false, error: "WALLET_REQUIRED" };
+  }
 
   // 2) Si paiement au solde Kaabo et plan payant : DÉBITE D'ABORD, de façon
   //    atomique (verrou + vérif gel/solde côté RPC SECURITY DEFINER). Sans débit
@@ -195,6 +203,7 @@ export async function initiateSubscriptionCheckout(
   plan: string,
   momo: MomoCheckoutFields,
 ): Promise<CheckoutResult> {
+  if (!paymentsLive()) return { success: false, error: "Le paiement en ligne n'est pas encore activé sur Kaabo." };
   const supabase = await getLooseClient();
   const {
     data: { user },

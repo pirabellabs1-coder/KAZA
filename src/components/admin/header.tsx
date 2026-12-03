@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +20,7 @@ import {
 import { AdminSidebar } from "@/components/admin/sidebar";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { getInitials } from "@/lib/utils";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 interface AdminHeaderProps {
   user: {
@@ -65,15 +66,14 @@ export function AdminHeader({
           className="w-[260px] p-0"
           showCloseButton={false}
         >
+          <SheetTitle className="sr-only">Menu d&apos;administration</SheetTitle>
           <AdminSidebar user={user} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 
       {/* Mobile logo */}
       <Link href="/admin" className="flex items-center gap-2 lg:hidden">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-kaza-navy">
-          <span className="text-xs font-bold text-white">K</span>
-        </div>
+        <KaaboMark variant="navy" className="size-7" />
         <span className="font-heading text-sm font-bold text-kaza-navy">
           Admin
         </span>

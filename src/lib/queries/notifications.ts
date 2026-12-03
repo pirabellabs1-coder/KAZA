@@ -7,7 +7,7 @@ import "server-only";
 // au lieu d'un booleen — on derive `isRead = read_at !== null`.
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import type { Json } from "@/types/supabase";
 
 export type NotificationCategory =

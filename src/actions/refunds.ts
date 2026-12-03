@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { writeAuditLog } from "@/lib/audit/write-log";
 import { refundFromEscrow } from "@/lib/escrow";
@@ -35,12 +35,12 @@ type Decision = "APPROVED" | "REJECTED";
 // il est communiqué à l'utilisateur.
 
 const approveSchema = z.object({
-  id: z.string().uuid("Identifiant de demande invalide."),
+  id: z.guid("Identifiant de demande invalide."),
   note: z.string().trim().max(1000).optional(),
 });
 
 const rejectSchema = z.object({
-  id: z.string().uuid("Identifiant de demande invalide."),
+  id: z.guid("Identifiant de demande invalide."),
   note: z
     .string()
     .trim()

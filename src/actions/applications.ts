@@ -12,14 +12,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/db/server";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import {
   createPendingRental,
   ensureContractForRental,
 } from "@/lib/rentals/lifecycle";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 export interface ActionResult {
   success: boolean;
@@ -32,7 +33,7 @@ async function loose(): Promise<SupabaseClient> {
 }
 
 const applySchema = z.object({
-  propertyId: z.string().uuid(),
+  propertyId: z.guid(),
   message: z.string().trim().max(1000).optional().default(""),
   moveInDate: z.string().optional().default(""),
   monthlyIncome: z.number().nonnegative().optional(),
@@ -63,19 +64,16 @@ export async function applyToProperty(input: ApplyInput): Promise<ActionResult> 
   // Le bien doit exister et être disponible
   const { data: property } = await supabase
     .from("properties")
-    .select("id, status, owner_id, title")
+    .select("id, status, approved_at, owner_id, title")
     .eq("id", d.propertyId)
     .maybeSingle();
-  if (!property) return { success: false, error: "Annonce introuvable." };
-  const prop = property as { owner_id: string; status: string; title: string };
+  const prop = property as { owner_id: string; status: string; approved_at: string | null; title: string } | null;
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (!prop || !isPubliclyVisible({ status: prop.status, approvedAt: prop.approved_at })) {
+    return { success: false, error: "Annonce introuvable." };
+  }
   if (prop.owner_id === user.id) {
     return { success: false, error: "Vous ne pouvez pas postuler à votre bien." };
-  }
-  if (prop.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible à la location.",
-    };
   }
 
   const { data, error } = await supabase

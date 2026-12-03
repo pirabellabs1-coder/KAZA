@@ -28,15 +28,6 @@ interface VisitRequestButtonProps {
   isAuthenticated?: boolean;
 }
 
-const SESSION_COOKIE = "kaza-demo-session";
-
-function hasSessionCookie(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie
-    .split(";")
-    .some((c) => c.trim().startsWith(`${SESSION_COOKIE}=`));
-}
-
 export function VisitRequestButton({
   propertyId,
   propertyTitle,
@@ -60,7 +51,7 @@ export function VisitRequestButton({
       setIsAuth(isAuthenticated);
       return;
     }
-    setIsAuth(hasSessionCookie());
+    setIsAuth(false);
   }, [isAuthenticated]);
 
   const handleClick = () => {

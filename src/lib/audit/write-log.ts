@@ -22,7 +22,7 @@ import "server-only";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 /** Types de cibles supportés (alignés sur l'ENUM `audit_target_type`). */
 export type AuditTargetType =

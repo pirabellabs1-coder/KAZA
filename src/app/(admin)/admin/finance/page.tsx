@@ -4,8 +4,8 @@ import {
   Calendar,
   Download,
   Globe2,
-  PercentCircle,
   Receipt,
+  RotateCcw,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -22,69 +22,19 @@ import {
 import { formatFcfa, formatFcfaShort } from "@/lib/utils";
 import { CountryFlag } from "@/components/shared/country-flag";
 import { listAdminPayouts } from "@/lib/queries/admin-payouts";
+import { getPlatformFinance } from "@/lib/queries/admin-finance";
+import { REVENUE_KIND_LABELS } from "@/lib/finance/platform-finance";
+import { COUNTRIES } from "@/lib/geo/locations";
 import { PayoutRowActions } from "./payout-row-actions";
 import { PrintReportButton } from "./print-report-button";
 import { DgiDeclarationButton } from "./dgi-declaration-button";
 
 export const dynamic = "force-dynamic";
 
-// Fallbacks vides — vues agrégées finance à brancher (revenus 30j, payouts,
-// waterfall, heatmap géo). Les transactions réelles vivent dans `payments`,
-// `subscriptions`, `withdrawal_requests`.
-const PLATFORM_FINANCE_30D = {
-  grossRevenueFcfa: 0,
-  commissionsFcfa: 0,
-  subscriptionsFcfa: 0,
-  boostsFcfa: 0,
-  refundsFcfa: 0,
-  netRevenueFcfa: 0,
-  payoutsFcfa: 0,
-  taxesFcfa: 0,
-  ebitda: 0,
-  ebitdaMargin: 0,
-};
-const REVENUE_WATERFALL: Array<{ label: string; value: number; type: string }> = [];
-const GEO_HEATMAP: Array<{
-  country: string;
-  code: string;
-  users: number;
-  listings: number;
-  revenueFcfa: number;
-  intensity: number;
-}> = [];
-
 export const metadata: Metadata = {
   title: "Finance plateforme — Kaabo Admin",
-  description: "Contrôle financier complet · revenus, reversements, EBITDA.",
+  description: "Revenus de la plateforme, remboursements, reversements et recharges (30 jours).",
 };
-
-// =============================================================================
-// Données dérivées — vues agrégées finance non encore branchées en base.
-// Empty state propre en attendant.
-// =============================================================================
-const REVENUE_BREAKDOWN = [
-  {
-    label: "Commissions",
-    value: PLATFORM_FINANCE_30D.commissionsFcfa,
-    color: "#1A3A52",
-  },
-  {
-    label: "Abonnements Pro",
-    value: PLATFORM_FINANCE_30D.subscriptionsFcfa,
-    color: "#1976D2",
-  },
-  {
-    label: "Boosts annonces",
-    value: PLATFORM_FINANCE_30D.boostsFcfa,
-    color: "#4CAF50",
-  },
-];
-
-const TOP_REVENUE_SOURCES: Array<{
-  name: string;
-  type: string;
-  amount: number;
-}> = [];
 
 const PAYOUT_STATUS_COLORS: Record<string, string> = {
   SCHEDULED: "bg-blue-100 text-blue-700",
@@ -104,8 +54,34 @@ const PAYOUT_STATUS_LABELS: Record<string, string> = {
 // PAGE
 // =============================================================================
 export default async function AdminFinancePage() {
-  // Reversements réels (withdrawal_requests) — remplace l'ancien tableau vide.
-  const recentPayouts = await listAdminPayouts();
+  // Reversements réels (withdrawal_requests) + agrégats 30 jours calculés sur
+  // les tables réelles (lecture seule, voir src/lib/queries/admin-finance.ts).
+  const [recentPayouts, finance] = await Promise.all([
+    listAdminPayouts(),
+    getPlatformFinance(30),
+  ]);
+  const F = finance.summary;
+  const REVENUE_WATERFALL = finance.waterfall;
+
+  const REVENUE_BREAKDOWN = [
+    { label: "Commissions", value: F.commissionsFcfa, color: "#1A3A52" },
+    { label: "Abonnements", value: F.subscriptionsFcfa, color: "#1976D2" },
+    { label: "Boosts annonces", value: F.boostsFcfa, color: "#4CAF50" },
+  ];
+
+  const countryName = new Map(COUNTRIES.map((c) => [c.code.toUpperCase(), c.name]));
+  const GEO_HEATMAP = finance.byCountry.map((c) => ({
+    code: c.code,
+    country: c.code === "??" ? "Pays non renseigné" : countryName.get(c.code) ?? c.code,
+    revenueFcfa: c.revenueFcfa,
+  }));
+
+  const TOP_REVENUE_SOURCES = finance.topSources.map((src) => ({
+    key: src.userId,
+    name: src.name,
+    type: src.kinds.map((k) => REVENUE_KIND_LABELS[k]).join(" · "),
+    amount: src.amount,
+  }));
 
   // GRAPHIQUE 1 — waterfall (empty si pas de data)
   const hasWaterfall = REVENUE_WATERFALL.length > 0;
@@ -133,7 +109,6 @@ export default async function AdminFinancePage() {
     const pct = totalBreakdown > 0 ? item.value / totalBreakdown : 0;
     const dashArray = pct * donutCirc;
     const dashOffset = -cumulative;
-    // eslint-disable-next-line react-hooks/immutability -- accumulateur local pour un calcul de graphe (cumul angles/positions) — pur pour des props identiques
     cumulative += dashArray;
     return { ...item, dashArray, dashOffset, pct };
   });
@@ -155,22 +130,19 @@ export default async function AdminFinancePage() {
             Finance plateforme
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Vue consolidée des revenus, commissions, reversements et EBITDA
+            Ce que Kaabo garde (commissions, abonnements, boosts), ce qui est
+            rendu ou reversé, et l&apos;argent des utilisateurs en transit
           </p>
+          {finance.missingSources.length > 0 && (
+            <p role="status" className="mt-1 text-xs text-amber-700">
+              Données partielles : {finance.missingSources.join(", ")}{" "}
+              illisible(s) pour le moment.
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm shadow-sm">
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-            <select
-              defaultValue="30j"
-              className="cursor-pointer bg-transparent text-sm font-medium text-kaza-navy outline-none"
-            >
-              <option value="30j">30 derniers jours</option>
-              <option value="90j">90 derniers jours</option>
-              <option value="ytd">Année en cours (YTD)</option>
-              <option value="12m">12 derniers mois</option>
-            </select>
-          </div>
+        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-kaza-navy shadow-sm">
+          <Calendar className="h-4 w-4 text-muted-foreground" aria-hidden />
+          30 derniers jours
         </div>
       </div>
 
@@ -180,34 +152,38 @@ export default async function AdminFinancePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            label: "Revenus bruts (30j)",
-            value: formatFcfaShort(PLATFORM_FINANCE_30D.grossRevenueFcfa),
+            label: "Revenu plateforme (30j)",
+            value: formatFcfaShort(F.platformRevenueFcfa),
             unit: "FCFA",
+            hint: "Commissions + abonnements + boosts",
             Icon: TrendingUp,
             tint: "text-kaza-blue",
             bg: "bg-blue-50",
           },
           {
-            label: "Reversements bailleurs",
-            value: formatFcfaShort(PLATFORM_FINANCE_30D.payoutsFcfa),
+            label: "Reversements effectués",
+            value: formatFcfaShort(F.payoutsFcfa),
             unit: "FCFA",
+            hint: "Retraits payés aux utilisateurs (net)",
             Icon: Banknote,
             tint: "text-emerald-600",
             bg: "bg-emerald-50",
           },
           {
-            label: "EBITDA",
-            value: formatFcfaShort(PLATFORM_FINANCE_30D.ebitda),
+            label: "Remboursements approuvés",
+            value: formatFcfaShort(F.refundsFcfa),
             unit: "FCFA",
-            Icon: Wallet,
+            hint: "Montant demandé dans les demandes approuvées",
+            Icon: RotateCcw,
             tint: "text-amber-600",
             bg: "bg-amber-50",
           },
           {
-            label: "Marge EBITDA",
-            value: `${PLATFORM_FINANCE_30D.ebitdaMargin}`,
-            unit: "%",
-            Icon: PercentCircle,
+            label: "Recharges portefeuille",
+            value: formatFcfaShort(F.walletTopUpsFcfa),
+            unit: "FCFA",
+            hint: `${F.walletTopUpsCount} recharge(s) · argent des utilisateurs, hors revenu`,
+            Icon: Wallet,
             tint: "text-purple-600",
             bg: "bg-purple-50",
           },
@@ -230,6 +206,7 @@ export default async function AdminFinancePage() {
                     {k.unit}
                   </span>
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p>
               </CardContent>
             </Card>
           );
@@ -242,10 +219,11 @@ export default async function AdminFinancePage() {
       <Card className="rounded-2xl border-gray-200/80 shadow-sm">
         <CardHeader className="pb-2">
           <CardTitle className="font-heading text-lg text-kaza-navy">
-            Décomposition financière — Revenue waterfall
+            Décomposition du revenu plateforme
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            Du revenu brut à l&apos;EBITDA · 30 derniers jours
+            Par source · 30 derniers jours · les recharges de portefeuille en
+            sont exclues
           </p>
         </CardHeader>
         <CardContent>
@@ -341,11 +319,11 @@ export default async function AdminFinancePage() {
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-200 bg-gray-50/40 py-16 text-center">
               <TrendingUp className="size-10 text-muted-foreground/40" />
               <p className="text-sm font-medium text-foreground">
-                Pas encore de données financières
+                Aucun revenu plateforme sur 30 jours
               </p>
-              <p className="text-xs text-muted-foreground">
-                Le waterfall s&apos;affichera dès que les vues agrégées
-                Supabase seront branchées.
+              <p className="max-w-md text-xs text-muted-foreground">
+                Pas encore de commission (aucun séquestre libéré, aucune vente
+                conclue), ni d&apos;abonnement ou de boost payant sur la période.
               </p>
             </div>
           )}
@@ -362,7 +340,9 @@ export default async function AdminFinancePage() {
             <CardTitle className="font-heading text-lg text-kaza-navy">
               Répartition des revenus
             </CardTitle>
-            <p className="text-sm text-muted-foreground">3 sources principales</p>
+            <p className="text-sm text-muted-foreground">
+              Commissions, abonnements, boosts · 30 jours
+            </p>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col items-center gap-5">
@@ -431,21 +411,11 @@ export default async function AdminFinancePage() {
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-2">
             <div>
               <CardTitle className="font-heading text-lg text-kaza-navy">
-                Revenus & EBITDA — 12 mois glissants
+                Revenu plateforme — 12 mois glissants
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Aire : revenus bruts · ligne : EBITDA
+                Historique mensuel
               </p>
-            </div>
-            <div className="flex gap-3 text-xs">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-4 rounded-full bg-kaza-blue" />
-                <span className="text-muted-foreground">Revenus</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-4 rounded-full bg-emerald-500" />
-                <span className="text-muted-foreground">EBITDA</span>
-              </span>
             </div>
           </CardHeader>
           <CardContent>
@@ -455,11 +425,8 @@ export default async function AdminFinancePage() {
                 Historique 12 mois indisponible
               </p>
               <p className="text-xs text-muted-foreground">
-                La courbe s&apos;affichera dès que la vue agrégée
-                <code className="mx-1 rounded bg-gray-100 px-1 text-[10px]">
-                  monthly_revenue
-                </code>
-                sera branchée en base.
+                L&apos;historique mensuel n&apos;est pas encore calculé ; les
+                montants des 30 derniers jours sont ci-dessus.
               </p>
             </div>
           </CardContent>
@@ -575,8 +542,8 @@ export default async function AdminFinancePage() {
                   Aucune recette par pays
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  La répartition géographique s&apos;affichera dès la
-                  première transaction.
+                  La répartition par pays de l&apos;utilisateur s&apos;affichera
+                  dès le premier revenu plateforme.
                 </p>
               </div>
             ) : (
@@ -588,7 +555,9 @@ export default async function AdminFinancePage() {
                   <li key={c.code}>
                     <div className="mb-1.5 flex items-center justify-between text-sm">
                       <span className="flex items-center gap-2">
-                        <CountryFlag code={c.code} className="h-3.5 w-5" title={c.country} />
+                        {c.code !== "??" && (
+                          <CountryFlag code={c.code} className="h-3.5 w-5" title={c.country} />
+                        )}
                         <span className="font-medium text-gray-800">{c.country}</span>
                       </span>
                       <span className="flex items-baseline gap-2">
@@ -619,7 +588,7 @@ export default async function AdminFinancePage() {
             <CardTitle className="font-heading text-lg text-kaza-navy">
               Top 10 sources de revenus
             </CardTitle>
-            <p className="text-sm text-muted-foreground">Ce mois</p>
+            <p className="text-sm text-muted-foreground">30 derniers jours · par utilisateur</p>
           </CardHeader>
           <CardContent className="p-0">
             {TOP_REVENUE_SOURCES.length === 0 ? (
@@ -629,15 +598,15 @@ export default async function AdminFinancePage() {
                   Aucune source de revenu
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Le classement s&apos;affichera dès que des paiements seront
-                  traités.
+                  Le classement s&apos;affichera dès le premier revenu
+                  plateforme (les recharges n&apos;en font pas partie).
                 </p>
               </div>
             ) : (
               <ul className="divide-y divide-gray-100">
                 {TOP_REVENUE_SOURCES.map((src, i) => (
                   <li
-                    key={src.name}
+                    key={src.key}
                     className="flex items-center justify-between gap-3 px-6 py-3 hover:bg-gray-50/50"
                   >
                     <div className="flex min-w-0 items-center gap-3">
@@ -674,47 +643,48 @@ export default async function AdminFinancePage() {
             Taxes & conformité fiscale
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            DGI Bénin · TVA 18% · échéance déclaration mensuelle 15 du mois
+            DGI Bénin · TVA 18 % · estimation sur le revenu plateforme (montants
+            encaissés TTC) · échéance déclaration mensuelle 15 du mois
           </p>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-gray-200 bg-white p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                TVA collectée
+                TVA collectée (estimée)
               </p>
               <p className="mt-1 font-heading text-2xl font-bold text-kaza-navy">
-                {formatFcfa(PLATFORM_FINANCE_30D.taxesFcfa)}
+                {formatFcfa(F.vatIncludedFcfa)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Sur paiements confirmés
+                Incluse dans {formatFcfa(F.platformRevenueFcfa)} de revenu
               </p>
             </div>
             <div className="rounded-xl border border-gray-200 bg-white p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
                 TVA déductible
               </p>
-              <p className="mt-1 font-heading text-2xl font-bold text-kaza-navy">
-                {formatFcfa(0)}
+              {/* Les achats de la plateforme ne sont pas enregistrés : aucune
+                  valeur inventée, le montant est indiqué comme non suivi. */}
+              <p className="mt-1 font-heading text-2xl font-bold text-muted-foreground">
+                Non suivie
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Frais opérationnels
+                Les frais de la plateforme ne sont pas encore enregistrés
               </p>
             </div>
             <div className="rounded-xl border border-purple-200 bg-purple-50 p-4">
               <p className="text-xs uppercase tracking-wide text-purple-700">
-                TVA à payer
+                TVA à payer (estimée, hors déductions)
               </p>
               <p className="mt-1 font-heading text-2xl font-bold text-purple-700">
-                {formatFcfa(PLATFORM_FINANCE_30D.taxesFcfa)}
+                {formatFcfa(F.vatIncludedFcfa)}
               </p>
               <DgiDeclarationButton
                 periodLabel="30 derniers jours"
-                grossRevenueLabel={formatFcfa(
-                  PLATFORM_FINANCE_30D.grossRevenueFcfa,
-                )}
+                grossRevenueLabel={formatFcfa(F.platformRevenueFcfa)}
                 tvaRateLabel="18 %"
-                tvaAmountLabel={formatFcfa(PLATFORM_FINANCE_30D.taxesFcfa)}
+                tvaAmountLabel={formatFcfa(F.vatIncludedFcfa)}
               />
             </div>
           </div>

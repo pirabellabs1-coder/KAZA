@@ -1,10 +1,10 @@
 import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { parseWebhook, getPaymentStatus } from "@/lib/payments";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import {
   applyPaymentStatus,
   FINAL_STATUSES,
@@ -74,12 +74,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true, idempotent: true });
   }
 
-  let authoritativeStatus = event.status;
+  // Le statut appliqué vient TOUJOURS d'une vérification auprès du
+  // prestataire, jamais du seul contenu de la notification reçue. Si la
+  // vérification échoue, on ne change rien et on demande un nouvel essai.
+  let authoritativeStatus;
   try {
     const verified = await getPaymentStatus(event.paymentId, "kkiapay");
     authoritativeStatus = verified.status;
+    const expected = Number((payment as { amount: number | null }).amount ?? 0);
+    const paid = Number(verified.amount ?? 0);
+    const success = ["succeeded", "held_in_escrow", "released"].includes(verified.status);
+    if (success && expected > 0 && paid > 0 && Math.abs(paid - expected) > 1) {
+      console.error(
+        `[webhook:kkiapay] montant inattendu (ref=${event.paymentId}, attendu=${expected}, reçu=${paid}) : paiement non validé`,
+      );
+      return NextResponse.json({ received: true, ignored: "amount_mismatch" });
+    }
   } catch (err) {
     console.error("[webhook:kkiapay] re-verification statut echec:", err);
+    return NextResponse.json({ error: "Vérification indisponible" }, { status: 503 });
   }
 
   await applyPaymentStatus(

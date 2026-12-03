@@ -9,36 +9,17 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { isDemoMode } from "@/lib/auth/demo-mode";
-import { dispatchNotification } from "@/lib/notifications/dispatch";
+import { createClient } from "@/lib/db/server";
+import { displayName, notifyUser } from "@/lib/notifications/events";
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import { track } from "@/lib/analytics/track";
 import type { VisitRequest } from "@/types/properties";
 import { visitRequestSchema } from "@/validators/property";
 
-import { createNotification, type ActionResult } from "./notifications";
-
-// En mode démo : pas de DB, on simule un succès pour ne pas casser l'UI.
-function demoVisitSuccess(
-  status: VisitRequest["status"] = "PENDING",
-): ActionResult<VisitRequest> {
-  return {
-    success: true,
-    data: {
-      id: `demo-${Date.now()}`,
-      property_id: "demo",
-      tenant_id: "demo",
-      requested_date: new Date().toISOString().slice(0, 10),
-      requested_time: null,
-      message: null,
-      status,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    } as unknown as VisitRequest,
-  };
-}
+import { type ActionResult } from "./notifications";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // TODO: type manquant - voir note dans `properties.ts` (Database sans Relationships).
 async function getLooseClient(): Promise<SupabaseClient> {
@@ -71,9 +52,6 @@ export async function requestVisit(
     };
   }
 
-  // Mode démo : enregistrement simulé.
-  if (isDemoMode()) return demoVisitSuccess("PENDING");
-
   const supabase = await getLooseClient();
   const {
     data: { user },
@@ -85,19 +63,22 @@ export async function requestVisit(
 
   const { data: property, error: propertyError } = await supabase
     .from("properties")
-    .select("id, owner_id, title, status")
+    .select("id, owner_id, title, status, approved_at")
     .eq("id", parsed.data.propertyId)
     .maybeSingle();
 
-  if (propertyError || !property) {
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (
+    propertyError ||
+    !property ||
+    !isPubliclyVisible({ status: property.status, approvedAt: (property as { approved_at?: string | null }).approved_at ?? null })
+  ) {
     return { success: false, error: "Annonce introuvable." };
   }
 
-  if (property.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible a la visite.",
-    };
+  // Anti-abus : 10 demandes de visite par heure et par compte.
+  if (!(await rateLimit("visit-request", 10, 3_600_000, user.id))) {
+    return { success: false, error: TOO_MANY };
   }
 
   if (property.owner_id === user.id) {
@@ -152,42 +133,50 @@ export async function requestVisit(
     metadata: { property_id: property.id, visit_id: data.id },
   });
 
-  // 1) Notification in-app (table notifications) — best-effort.
-  await createNotification(supabase, {
+  // La demande est enregistrée : une notification pour le propriétaire, une
+  // confirmation pour le demandeur. Un échec d'envoi n'annule pas la demande.
+  const requesterName = await displayName(user.id, "Un visiteur");
+  const when = `${new Date(parsed.data.requestedDate).toLocaleDateString("fr-FR")} à ${parsed.data.requestedTime ?? "10:00"}`;
+  const visitId = (data as { id: string }).id;
+  await notifyUser({
     userId: property.owner_id,
-    type: "VISIT_REQUESTED",
+    actorId: user.id,
+    type: "visit_request",
     title: "Nouvelle demande de visite",
-    body: `Un locataire souhaite visiter "${property.title}" le ${parsed.data.requestedDate}.`,
-    link: `/owner/visits`,
+    body: `${requesterName} souhaite visiter « ${property.title} » le ${when}.`,
+    link: "/owner/visits",
+    eventRef: `visit:${visitId}:requested`,
+    email: {
+      subject: `Nouvelle demande de visite : ${property.title}`,
+      paragraphs: [`${requesterName} souhaite visiter votre bien.`],
+      rows: [
+        { label: "Bien", value: property.title },
+        { label: "Visiteur", value: requesterName },
+        { label: "Date proposée", value: when },
+      ],
+      buttonLabel: "Répondre à la demande",
+    },
   });
-
-  // 2) Dispatcher complet (email Resend + push FCM) — best-effort.
-  //    On recupere le nom du visiteur pour personnaliser le mail.
-  try {
-    const { data: tenant } = await supabase
-      .from("users")
-      .select("first_name, last_name")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const requesterName = tenant
-      ? `${tenant.first_name ?? ""} ${tenant.last_name ?? ""}`.trim() ||
-        "Un locataire"
-      : "Un locataire";
-
-    await dispatchNotification({
-      userId: property.owner_id,
-      type: "visit_request",
-      data: {
-        propertyTitle: property.title,
-        requesterName,
-        date: `${parsed.data.requestedDate} a ${parsed.data.requestedTime ?? "10:00"}`,
-      },
-    });
-  } catch (err) {
-    // Best-effort : un email rate ne bloque pas la creation de la visite.
-    console.warn("[requestVisit] dispatchNotification failed:", err);
-  }
+  await notifyUser({
+    userId: user.id,
+    type: "system",
+    title: "Demande de visite envoyée",
+    body: `Votre demande pour « ${property.title} » (${when}) a été transmise au propriétaire.`,
+    link: "/tenant/visits",
+    eventRef: `visit:${visitId}:confirmation`,
+    email: {
+      subject: `Demande de visite envoyée : ${property.title}`,
+      paragraphs: [
+        "Votre demande de visite a bien été transmise au propriétaire. Vous serez prévenu dès qu'il répond.",
+        "Rappel de sécurité : ne versez aucune somme avant d'avoir visité le logement.",
+      ],
+      rows: [
+        { label: "Bien", value: property.title },
+        { label: "Date demandée", value: when },
+      ],
+      buttonLabel: "Suivre ma demande",
+    },
+  });
 
   revalidatePath(`/properties/${property.id}`);
   revalidatePath("/owner/visits");
@@ -249,12 +238,22 @@ async function transitionVisit(
     return { success: false, error: "Impossible de mettre a jour la visite." };
   }
 
-  await createNotification(supabase, {
+  const propertyTitle =
+    (visit as unknown as { properties: { title?: string } }).properties.title ?? "le bien";
+  await notifyUser({
     userId: visit.tenant_id,
-    type: notification.type,
+    actorId: user.id,
+    type: notification.type === "VISIT_CONFIRMED" ? "visit_accepted" : "visit_rejected",
     title: notification.title,
-    body: notification.body,
-    link: `/tenant/visits`,
+    body: `${notification.body} (« ${propertyTitle} »)`,
+    link: "/tenant/visits",
+    eventRef: `visit:${id}:${nextStatus.toLowerCase()}`,
+    email: {
+      subject: `${notification.title} : ${propertyTitle}`,
+      paragraphs: [notification.body],
+      rows: [{ label: "Bien", value: propertyTitle }],
+      buttonLabel: "Voir ma visite",
+    },
   });
 
   revalidatePath("/owner/visits");
@@ -264,21 +263,19 @@ async function transitionVisit(
 
 /** Le proprietaire accepte la demande de visite. */
 export async function acceptVisit(id: string): Promise<ActionResult<VisitRequest>> {
-  if (isDemoMode()) return demoVisitSuccess("CONFIRMED");
   return transitionVisit(id, "CONFIRMED", {
     type: "VISIT_CONFIRMED",
-    title: "Visite confirmee",
-    body: "Le proprietaire a confirme votre demande de visite.",
+    title: "Visite confirmée",
+    body: "Le propriétaire a confirmé votre demande de visite.",
   });
 }
 
 /** Le proprietaire refuse la demande de visite. */
 export async function rejectVisit(id: string): Promise<ActionResult<VisitRequest>> {
-  if (isDemoMode()) return demoVisitSuccess("CANCELLED");
   return transitionVisit(id, "CANCELLED", {
     type: "VISIT_REJECTED",
-    title: "Visite refusee",
-    body: "Le proprietaire ne peut pas honorer votre demande de visite.",
+    title: "Visite refusée",
+    body: "Le propriétaire ne peut pas donner suite à votre demande de visite.",
   });
 }
 
@@ -291,8 +288,6 @@ export async function rejectVisit(id: string): Promise<ActionResult<VisitRequest
  * annuler avant la date prevue. La contrepartie recoit une notification.
  */
 export async function cancelVisit(id: string): Promise<ActionResult<VisitRequest>> {
-  if (isDemoMode()) return demoVisitSuccess("CANCELLED");
-
   const supabase = await getLooseClient();
   const {
     data: { user },
@@ -329,6 +324,7 @@ export async function cancelVisit(id: string): Promise<ActionResult<VisitRequest
     .from("visit_requests")
     .update({ status: "CANCELLED" })
     .eq("id", id)
+    .in("status", ["PENDING", "CONFIRMED"])
     .select()
     .single();
 
@@ -336,12 +332,22 @@ export async function cancelVisit(id: string): Promise<ActionResult<VisitRequest
     return { success: false, error: "Impossible d'annuler la visite." };
   }
 
-  await createNotification(supabase, {
+  const cancelledTitle =
+    (visit as unknown as { properties: { title?: string } }).properties.title ?? "le bien";
+  await notifyUser({
     userId: isOwner ? visit.tenant_id : ownerId,
-    type: "VISIT_CANCELLED",
-    title: "Visite annulee",
-    body: "Une demande de visite a ete annulee.",
-    link: isOwner ? `/tenant/visits` : `/owner/visits`,
+    actorId: user.id,
+    type: "visit_rejected",
+    title: "Visite annulée",
+    body: `La visite de « ${cancelledTitle} » a été annulée par ${isOwner ? "le propriétaire" : "le visiteur"}.`,
+    link: isOwner ? "/tenant/visits" : "/owner/visits",
+    eventRef: `visit:${id}:cancelled`,
+    email: {
+      subject: `Visite annulée : ${cancelledTitle}`,
+      paragraphs: [`La visite prévue a été annulée par ${isOwner ? "le propriétaire" : "le visiteur"}.`],
+      rows: [{ label: "Bien", value: cancelledTitle }],
+      buttonLabel: "Voir mes visites",
+    },
   });
 
   revalidatePath("/owner/visits");
@@ -364,8 +370,6 @@ export async function rescheduleVisit(
   if (!id || !newDate) {
     return { success: false, error: "Date invalide." };
   }
-  if (isDemoMode()) return demoVisitSuccess("CONFIRMED");
-
   const supabase = await getLooseClient();
   const {
     data: { user },
@@ -403,12 +407,25 @@ export async function rescheduleVisit(
   }
 
   const dateLabel = new Date(newDate).toLocaleDateString("fr-FR");
-  await createNotification(supabase, {
+  const rescheduledTitle =
+    (visit as unknown as { properties: { title?: string } }).properties.title ?? "le bien";
+  await notifyUser({
     userId: visit.tenant_id,
-    type: "VISIT_CONFIRMED",
-    title: "Visite reprogrammee",
-    body: `Le proprietaire propose une nouvelle date : ${dateLabel}.`,
-    link: `/tenant/visits`,
+    actorId: user.id,
+    type: "visit_accepted",
+    title: "Visite reprogrammée",
+    body: `Le propriétaire propose une nouvelle date pour « ${rescheduledTitle} » : ${dateLabel}.`,
+    link: "/tenant/visits",
+    eventRef: `visit:${id}:rescheduled`,
+    email: {
+      subject: `Nouvelle date de visite : ${rescheduledTitle}`,
+      paragraphs: ["Le propriétaire propose une nouvelle date pour votre visite."],
+      rows: [
+        { label: "Bien", value: rescheduledTitle },
+        { label: "Nouvelle date", value: dateLabel },
+      ],
+      buttonLabel: "Voir ma visite",
+    },
   });
 
   revalidatePath("/owner/visits");

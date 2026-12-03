@@ -8,7 +8,7 @@
 // bouton "Partager" (copie URL dans le presse-papier). Mobile-first.
 // =============================================================================
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Heart, Share2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,22 @@ import { ReportButton } from "@/components/shared/report-button";
 
 const FAVORITES_KEY = "kaza-favorites";
 
+// Favoris exposes via useSyncExternalStore. `memoryFavorites` prend le relais
+// si l'ecriture localStorage echoue (quota / mode prive) pour que l'UI reste
+// coherente avec l'action de l'utilisateur.
+let memoryFavorites: string[] | null = null;
+const favoritesListeners = new Set<() => void>();
+
+function subscribeFavorites(listener: () => void) {
+  favoritesListeners.add(listener);
+  return () => {
+    favoritesListeners.delete(listener);
+  };
+}
+
 function readFavorites(): string[] {
   if (typeof window === "undefined") return [];
+  if (memoryFavorites !== null) return memoryFavorites;
   try {
     const raw = localStorage.getItem(FAVORITES_KEY);
     if (!raw) return [];
@@ -37,8 +51,10 @@ function writeFavorites(ids: string[]): void {
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
   } catch {
-    // ignore quota / privacy mode
+    // ignore quota / privacy mode — on garde la valeur en memoire
+    memoryFavorites = ids;
   }
+  favoritesListeners.forEach((listener) => listener());
 }
 
 interface PropertyActionsProps {
@@ -62,11 +78,13 @@ export function PropertyActions({
   isAuthenticated,
   isOwnProperty = false,
 }: PropertyActionsProps) {
-  const [isFavorite, setIsFavorite] = useState(false);
-
-  useEffect(() => {
-    setIsFavorite(readFavorites().includes(propertyId));
-  }, [propertyId]);
+  // Snapshot serveur = false (pas de localStorage) ; valeur reelle apres
+  // hydratation, puis mise a jour a chaque writeFavorites().
+  const isFavorite = useSyncExternalStore(
+    subscribeFavorites,
+    () => readFavorites().includes(propertyId),
+    () => false,
+  );
 
   const toggleFavorite = () => {
     const current = readFavorites();
@@ -75,7 +93,6 @@ export function PropertyActions({
       ? current.filter((id) => id !== propertyId)
       : [...current, propertyId];
     writeFavorites(next);
-    setIsFavorite(!exists);
     if (exists) {
       toast.info("Retiré de vos favoris");
     } else {

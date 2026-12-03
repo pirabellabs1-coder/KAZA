@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 
@@ -33,7 +33,7 @@ const mandateSchema = z.object({
     .optional()
     .default(""),
   ownerPhone: z.string().trim().max(40).optional().default(""),
-  propertyId: z.string().uuid().optional().or(z.literal("")).default(""),
+  propertyId: z.guid().optional().or(z.literal("")).default(""),
   mandateType: z.enum(["GESTION", "LOCATION", "VENTE", "EXCLUSIF"]),
   commissionRate: z
     .number()

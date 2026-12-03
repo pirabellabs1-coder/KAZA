@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 import { Wrench } from "lucide-react";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 export const metadata: Metadata = {
   title: "Maintenance en cours — Kaabo",
@@ -39,9 +40,7 @@ export default async function MaintenancePage() {
         <Wrench className="h-8 w-8 text-amber-300" />
       </div>
       <div className="mt-4 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400">
-          <span className="text-sm font-bold text-kaza-navy">K</span>
-        </div>
+        <KaaboMark variant="white" className="size-8" />
         <span className="font-heading text-xl font-bold">Kaabo</span>
       </div>
       <h1 className="mt-6 font-heading text-3xl font-bold sm:text-4xl">
@@ -53,10 +52,10 @@ export default async function MaintenancePage() {
       <p className="mt-8 text-xs text-white/50">
         Une question ? Écrivez-nous à{" "}
         <a
-          href="mailto:immobilierkaza@gmail.com"
+          href="mailto:contact@immo-kaabo.com"
           className="underline underline-offset-2 hover:text-white"
         >
-          immobilierkaza@gmail.com
+          contact@immo-kaabo.com
         </a>
       </p>
     </main>

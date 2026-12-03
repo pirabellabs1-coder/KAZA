@@ -12,7 +12,7 @@ import "server-only";
 // passe par `as never` sur `.from()` et on type le retour manuellement.
 // =============================================================================
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type PointsTransactionType =
   | "SIGNUP_BONUS"

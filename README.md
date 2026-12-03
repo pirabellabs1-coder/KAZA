@@ -6,52 +6,62 @@ KAZA connecte directement **propriétaires**, **locataires** et **étudiants en 
 
 ## Stack technique
 
-- **Frontend** — Next.js 15 (App Router, RSC, Server Actions), React 19, TypeScript strict
+- **Frontend** — Next.js 16 (App Router, RSC, Server Actions), React 19, TypeScript strict
 - **Style** — Tailwind CSS v4 + shadcn/ui + radix-ui, mode clair uniquement
-- **Backend** — Supabase (PostgreSQL + PostGIS, Auth, Storage, Realtime, Edge Functions Deno)
-- **Paiements** — FedaPay (principal) + Kkiapay (fallback) — Mobile Money MTN / Moov + cartes
-- **SMS** — Twilio (OTP vérification identité)
-- **Email** — Resend
-- **Push** — Firebase Cloud Messaging (web → mobile à venir)
-- **Hébergement** — Vercel (frontend) + Supabase Cloud (backend)
+- **Base de données** — AWS RDS PostgreSQL 17 + PostGIS (RLS conservé)
+- **Authentification** — AWS Cognito (mot de passe + TOTP 2FA), session en cookies httpOnly
+- **Fichiers** — AWS S3 (privé) + CloudFront pour les médias publics
+- **Paiements** — FeexPay (principal) + Kkiapay — Mobile Money + cartes
+- **SMS** — Twilio (OTP vérification identité) · **Email** — Resend
+- **Hébergement** — AWS eu-north-1 : EC2 (Docker + Caddy HTTPS), ECR, SSM Parameter Store
 
 Aucun serveur backend séparé. Toute la logique serveur vit dans :
 - Server Actions Next.js (mutations + auth + paiements)
-- Route Handlers Next.js (webhooks paiement)
-- Edge Functions Supabase (PDF contrat, envoi notifications)
+- Route Handlers Next.js (webhooks paiement, crons)
 - Postgres RLS (autorisation au niveau ligne)
+
+### Accès aux données
+`src/lib/db/` expose un client à l'API identique à supabase-js
+(`from().select().eq()…`, `auth.getUser()`, `storage.from().upload()`), implémenté
+sur node-postgres, Cognito et S3 :
+- `createClient()` (`src/lib/db/server.ts`) — client lié à l'utilisateur connecté :
+  chaque requête s'exécute en `SET LOCAL ROLE authenticated` avec son identifiant
+  Cognito, donc **les policies RLS s'appliquent** ;
+- `createAdminClient()` (`src/lib/db/admin.ts`) — contourne le RLS (webhooks, crons) ;
+- `src/proxy.ts` — rafraîchissement de session, mode maintenance, contrôle des rôles.
 
 ## Démarrer en local
 
 ```bash
-# 1. Cloner et installer
-git clone <repo> && cd KAZA
+# 1. Installer
 npm install
 
-# 2. Configurer l'environnement
+# 2. Base locale (Postgres 17 + PostGIS) + migrations + données de démo
+docker run -d --name kaza-pg -e POSTGRES_PASSWORD=kazalocal -e POSTGRES_DB=kaza   -p 54329:5432 postgis/postgis:17-3.5
+DATABASE_URL=postgres://postgres:kazalocal@localhost:54329/kaza SEED=1 ./infra/aws/migrate.sh
+
+# 3. Environnement : copier puis compléter (Cognito / S3 depuis SSM /kaza/prod/*)
 cp .env.example .env.local
-# Remplir au minimum NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY
-# Sans ces vars, le projet fonctionne en mode "mock data" — utile pour le développement UI
 
-# 3. Lancer le serveur
-npm run dev
-# → http://localhost:3001
+# 4. Lancer
+npm run dev   # → http://localhost:3001
 ```
 
-### Mode mock data
-Toutes les pages utilisent un pattern `fetchWithFallback` (`src/lib/data-fetcher.ts`) qui retombe automatiquement sur les données mockées (`src/lib/mock-data.ts`) si Supabase n'est pas configuré. L'UI reste 100% navigable sans backend.
-
-### Supabase local
+### Tests
 ```bash
-# Lancer Supabase localement (Docker requis)
-npx supabase start
-
-# Appliquer toutes les migrations
-npx supabase db reset
-
-# Regénérer les types TypeScript après modification du schéma
-npx supabase gen types typescript --local > src/types/supabase.ts
+npx tsx --test tests/db/query-builder.test.ts     # client de données (Postgres local)
+npx tsx tests/db/schema-drift.ts                   # colonnes du code absentes du schéma
+node --conditions=react-server --import tsx tests/db/storage.smoke.ts   # S3 réel
 ```
+
+## Déploiement AWS
+
+- `infra/aws/provision.sh` — crée/réutilise toute l'infrastructure (idempotent).
+- `infra/aws/deploy-from-local.sh` — build de l'image sur CodeBuild, migrations RDS,
+  redémarrage sur l'EC2 via SSM.
+- `.github/workflows/deploy.yml` — même chose automatiquement à chaque push sur `main`
+  (authentification OIDC, aucune clé stockée dans GitHub).
+- Secrets : SSM Parameter Store `/kaza/prod/*` (jamais dans le dépôt).
 
 ## Structure du projet
 
@@ -76,20 +86,23 @@ src/
 │   ├── admin/                 # sidebar admin, data-table, header
 │   ├── marketing/             # section-hero, cta-banner, legal-toc
 │   └── shared/                # empty-state, otp-input, cookie-banner, install-prompt
-├── hooks/                     # useRealtimeMessages, useSwipe, useExpenseSplit…
+├── hooks/                     # useSwipe, useExpenseSplit…
 ├── lib/
-│   ├── supabase/              # client, server, admin, middleware, queries
+│   ├── db/                    # client de données (RDS), stockage S3, requêtes
+│   ├── auth/                  # Cognito, OTP email, utilisateur courant
 │   ├── payments/              # fedapay, kkiapay, types, façade
 │   ├── notifications/         # fcm, resend, dispatch, templates
 │   ├── pdf/                   # contract-builder
 │   └── sms/                   # twilio
 ├── types/                     # supabase.ts, properties.ts, users.ts, payments.ts
 ├── validators/                # zod schemas
-└── middleware.ts              # RBAC + refresh session
 
 supabase/
-├── migrations/                # 00001 → 00009
-└── functions/                 # generate-contract-pdf, send-notification, verify-identity
+├── migrations/                # 00000 (compat AWS) → 00072, appliquées par infra/aws/migrate.sh
+└── seed.sql                   # données de démo (local)
+
+src/proxy.ts                   # Session Cognito + RBAC + maintenance
+infra/aws/                     # provisionnement, déploiement, fichiers serveur
 
 .team/                         # Documentation collaborative (équipe virtuelle, war room)
 ```
@@ -106,18 +119,18 @@ supabase/
 | Transverse connecté | `/dashboard`, `/profile`, `/settings`, `/messages`, `/notifications`, `/verify-identity`, `/contracts` | Tous connectés |
 | Admin | `/admin/*` | ADMIN uniquement |
 
-Le contrôle est appliqué dans `middleware.ts` (RBAC avec cache cookie 5 min + fallback DB).
+Le contrôle est appliqué dans `src/proxy.ts` (rôle du jeton Cognito, cache cookie 5 min, repli DB).
 
 ## Sécurité
 
-- **Auth Supabase** sessions cookies httpOnly
-- **RBAC middleware** sur tous les préfixes protégés
+- **Auth Cognito** : jetons en cookies httpOnly, 2FA TOTP, rôle non modifiable par l'utilisateur
+- **RBAC** (`src/proxy.ts`) sur tous les préfixes protégés
 - **RLS Postgres** sur toutes les tables (`auth.uid()` + rôle)
 - **Webhooks paiement** : signature HMAC SHA-256 timing-safe (FedaPay + Kkiapay)
 - **Contrats** : hash SHA-256 des signatures, jamais le PNG en clair en DB
 - **OTP SMS** : hash + TTL 10 min + max 5 tentatives
-- **Storage** : 3 buckets avec policies scopées par userId/contractId/propertyId
-- **Variables sensibles** : `SUPABASE_SERVICE_ROLE_KEY`, `FEDAPAY_SECRET_KEY`, etc. côté serveur uniquement
+- **Fichiers** : S3 privé ; seuls `avatars/` et `property-photos/` sont publics (CloudFront) ; pièces d'identité et contrats via URL signées de 10 min
+- **Secrets** : SSM Parameter Store, jamais dans le dépôt ni exposés au navigateur
 
 ## Documentation
 

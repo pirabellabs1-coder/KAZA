@@ -154,8 +154,8 @@ const CONTACT_OPTIONS = [
     icon: Mail,
     title: "Support par email",
     description: "Réponse garantie sous 4 heures ouvrées.",
-    cta: "immobilierkaza@gmail.com",
-    href: "mailto:immobilierkaza@gmail.com",
+    cta: "contact@immo-kaabo.com",
+    href: "mailto:contact@immo-kaabo.com",
     accent: "bg-kaza-green text-white hover:bg-kaza-green/90",
     bg: "from-kaza-green/15 to-kaza-green/5",
     iconColor: "text-kaza-green",
@@ -306,6 +306,7 @@ export default function HelpPage() {
       </section>
 
       {/* ===== ARTICLES POPULAIRES ================================== */}
+      {popularArticles.length > 0 && (
       <section className="bg-gradient-to-b from-gray-50 to-white py-24">
         <div className="mx-auto max-w-7xl px-4 lg:px-8">
           <RevealOnScroll>
@@ -350,6 +351,7 @@ export default function HelpPage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ===== CONTACT DIRECT ======================================= */}
       <section className="bg-white py-24">

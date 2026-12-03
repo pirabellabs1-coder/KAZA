@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   HelpCircle,
-  Server,
   XCircle,
 } from "lucide-react";
 
@@ -21,6 +19,9 @@ import {
 
 import { runHealthchecks } from "@/lib/health/check";
 import { listOpenIncidents } from "@/lib/health/check";
+import { getOpsOverview } from "@/lib/ops/queries";
+
+import { OpsPanels } from "./ops-panels";
 
 export const metadata: Metadata = {
   title: "Monitoring temps réel — Kaabo Admin",
@@ -40,9 +41,10 @@ const STATUS_BADGE: Record<
 };
 
 export default async function AdminMonitoringPage() {
-  const [health, incidents] = await Promise.all([
+  const [health, incidents, ops] = await Promise.all([
     runHealthchecks(),
     listOpenIncidents(),
+    getOpsOverview(),
   ]);
 
   const globalUp = health.global === "OK";
@@ -106,6 +108,9 @@ export default async function AdminMonitoringPage() {
           </Button>
         </CardContent>
       </Card>
+
+      {/* Exploitation : alertes, tâches planifiées, serveur, sauvegardes, erreurs */}
+      <OpsPanels data={ops} />
 
       {/* Services list */}
       <Card className="rounded-2xl border-gray-200/80 shadow-sm">
@@ -195,46 +200,6 @@ export default async function AdminMonitoringPage() {
         </CardContent>
       </Card>
 
-      {/* Infra note */}
-      <Card className="rounded-2xl border-gray-200/80 bg-slate-50/50 shadow-sm">
-        <CardContent className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200">
-            <Server className="h-5 w-5 text-slate-600" />
-          </div>
-          <div className="flex-1 text-sm text-muted-foreground">
-            <p className="font-semibold text-kaza-navy">
-              Métriques infrastructure détaillées
-            </p>
-            <p className="mt-0.5">
-              Pour CPU/RAM/disque/connexions DB en temps réel, consulte les
-              dashboards{" "}
-              <a
-                href="https://vercel.com/kaza2/kaza"
-                className="text-kaza-blue underline-offset-2 hover:underline"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Vercel
-              </a>{" "}
-              et{" "}
-              <a
-                href="https://supabase.com/dashboard"
-                className="text-kaza-blue underline-offset-2 hover:underline"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Supabase
-              </a>{" "}
-              — les métriques temps réel y sont exposées nativement.
-            </p>
-          </div>
-          <Button asChild variant="ghost" className="text-kaza-blue">
-            <Link href="/admin/audit-log">
-              <Activity className="mr-1 h-4 w-4" /> Audit log
-            </Link>
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }

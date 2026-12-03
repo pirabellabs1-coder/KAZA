@@ -2,7 +2,9 @@
 // Kaabo — Admin / Export CSV des paiements (Route Handler GET)
 // =============================================================================
 // Génère un export CSV RÉEL des paiements de la plateforme :
-//   colonnes : id, date, montant (FCFA), statut, méthode.
+//   colonnes : id, date, objet, montant (FCFA), statut, méthode.
+//   L'objet distingue les recharges de portefeuille (argent des utilisateurs)
+//   des loyers, abonnements, boosts…
 //
 // Sécurité : réservé au rôle ADMIN (double-garde côté handler en plus du
 // middleware /admin/*). Lecture directe de la table `payments` via le client
@@ -10,8 +12,9 @@
 // =============================================================================
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { toCsv, csvResponse } from "@/lib/export/csv";
+import { paymentPurposeLabel } from "@/lib/finance/platform-finance";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +49,7 @@ export async function GET(): Promise<Response> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("payments")
-    .select("id, amount, status, payment_method, payment_date, created_at")
+    .select("id, amount, status, payment_method, payment_date, created_at, purpose")
     .order("created_at", { ascending: false })
     .limit(5000);
 
@@ -58,7 +61,7 @@ export async function GET(): Promise<Response> {
   }
 
   // 3. Construction du CSV.
-  const headers = ["ID", "Date", "Montant (FCFA)", "Statut", "Méthode"];
+  const headers = ["ID", "Date", "Objet", "Montant (FCFA)", "Statut", "Méthode"];
   const rows = (data ?? []).map((row) => {
     const rawDate =
       (row.payment_date as string | null) ??
@@ -70,6 +73,7 @@ export async function GET(): Promise<Response> {
     return [
       String(row.id ?? ""),
       date,
+      paymentPurposeLabel(row.purpose as string | null),
       Number(row.amount ?? 0),
       STATUS_LABELS[statusKey] ?? statusKey,
       METHOD_LABELS[methodKey] ?? (methodKey || "—"),

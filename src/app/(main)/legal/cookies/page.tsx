@@ -135,10 +135,10 @@ export default function CookiesPage() {
             <strong>Édité par PIRABEL LABS SARL</strong> — Document conforme au
             droit béninois. Contact DPO :{" "}
             <a
-              href="mailto:immobilierkaza@gmail.com"
+              href="mailto:contact@immo-kaabo.com"
               className="font-medium text-kaza-blue hover:underline"
             >
-              immobilierkaza@gmail.com
+              contact@immo-kaabo.com
             </a>
             .
           </p>
@@ -281,10 +281,10 @@ export default function CookiesPage() {
                 <p className="font-semibold text-foreground">DPO PIRABEL LABS</p>
                 <p className="mt-1 text-muted-foreground">
                   <a
-                    href="mailto:immobilierkaza@gmail.com"
+                    href="mailto:contact@immo-kaabo.com"
                     className="text-kaza-blue hover:underline"
                   >
-                    immobilierkaza@gmail.com
+                    contact@immo-kaabo.com
                   </a>
                 </p>
               </div>

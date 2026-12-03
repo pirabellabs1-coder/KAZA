@@ -10,9 +10,9 @@ import "server-only";
 // Pas encore typé dans `src/types/supabase.ts` → fallback client générique.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // ---------------------------------------------------------------------------
 // Types publics

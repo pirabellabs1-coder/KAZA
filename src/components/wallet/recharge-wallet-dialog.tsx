@@ -7,9 +7,9 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Smartphone } from "lucide-react";
+import { Plus } from "lucide-react";
 
-import { initiateWalletTopUp } from "@/actions/wallet";
+import { initiateWalletTopUp, initiateWalletTopUpCard } from "@/actions/wallet";
 import { MomoPaymentPanel } from "@/components/payments/momo-payment-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,14 +64,15 @@ export function RechargeWalletDialog({
           {triggerLabel}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="font-heading">
-            Recharger mon wallet
+            Recharger mon solde Kaabo
           </DialogTitle>
           <DialogDescription>
-            Ajoutez des fonds via Mobile Money (MTN, Moov, Wave) ou carte. Le
-            solde est crédité dès la confirmation du paiement.
+            Ajoutez des fonds par Mobile Money ou carte bancaire. Votre solde est
+            crédité dès que le paiement est confirmé, puis débité automatiquement
+            quand vous réglez un loyer, des frais partagés ou un service Kaabo.
           </DialogDescription>
         </DialogHeader>
 
@@ -121,18 +122,14 @@ export function RechargeWalletDialog({
             )}
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-kaza-blue/20 bg-kaza-blue/5 p-3 text-xs text-muted-foreground">
-            <Smartphone className="size-4 shrink-0 text-kaza-blue" />
-            Choisissez votre opérateur puis validez le paiement directement sur
-            votre téléphone. Votre solde sera mis à jour automatiquement.
-          </div>
-
           {/* Paiement Mobile Money on-page (visible une fois le montant saisi) */}
           {amountReady ? (
             <MomoPaymentPanel
               amount={amountNum}
               submitLabel={`Recharger ${formatFcfa(amountNum)}`}
+              label="Recharge du solde Kaabo"
               initiate={(momo) => initiateWalletTopUp(amountNum, momo)}
+              initiateCard={() => initiateWalletTopUpCard(amountNum)}
               onSuccess={() => {
                 toast.success("Recharge confirmée. Votre solde a été crédité.");
                 setOpen(false);

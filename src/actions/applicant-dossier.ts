@@ -10,10 +10,10 @@ import "server-only";
 // Les fichiers sont servis via des Signed URLs courtes (bucket privé).
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 const TENANT_BUCKET = "identity-documents";
 

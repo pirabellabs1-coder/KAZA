@@ -1,0 +1,15 @@
+# AWS CodeBuild — construit l'image Docker KAZA et la pousse sur ECR.
+# Variables fournies au lancement : ECR_URI, IMAGE_TAG, SITE_URL.
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "${ECR_URI%%/*}"
+  build:
+    commands:
+      - docker build --build-arg SITE_URL="$SITE_URL" -t "$ECR_URI:$IMAGE_TAG" -t "$ECR_URI:latest" .
+  post_build:
+    commands:
+      - docker push "$ECR_URI:$IMAGE_TAG"
+      - docker push "$ECR_URI:latest"

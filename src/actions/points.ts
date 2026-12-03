@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { getPointsBalance } from "@/lib/queries/kaza-points";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Server action : solde Kaabo Points de l'utilisateur courant.
@@ -85,6 +85,16 @@ export async function redeemReward(rewardId: string): Promise<RedeemResult> {
   const reward = REWARD_CATALOG[rewardId];
   if (!reward) {
     return { success: false, error: "Récompense inconnue." };
+  }
+
+  // La conversion crée du solde retirable : fermée tant qu'elle n'est pas
+  // validée (anti-fraude et cadre réglementaire). Ouverture explicite par
+  // POINTS_REDEEM_ENABLED=true.
+  if (process.env.POINTS_REDEEM_ENABLED !== "true") {
+    return {
+      success: false,
+      error: "La conversion des points en crédit Kaabo ouvrira prochainement.",
+    };
   }
 
   const supabase = await createClient();

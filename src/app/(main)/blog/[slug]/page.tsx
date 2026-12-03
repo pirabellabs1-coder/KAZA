@@ -20,16 +20,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/shared/fade-in";
 import { RevealOnScroll } from "@/components/shared/reveal-on-scroll";
-import { BLOG_ARTICLES, getRelatedArticles } from "@/lib/blog-data";
+import { getRelatedArticles } from "@/lib/blog-data";
 import { getBlogArticle } from "@/lib/blog/articles";
 
 // =============================================================================
 // SEO & static params
 // =============================================================================
 
-export function generateStaticParams() {
-  return BLOG_ARTICLES.map((a) => ({ slug: a.slug }));
-}
+// Rendu à la demande : les articles viennent de la base (table `articles`).
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -84,7 +83,7 @@ export default async function BlogArticlePage({
   if (!article) notFound();
 
   const related = getRelatedArticles(slug, 3);
-  const shareUrl = `https://kaza.africa/blog/${article.slug}`;
+  const shareUrl = `https://immo-kaabo.com/blog/${article.slug}`;
 
   return (
     <div className="bg-white">
@@ -317,8 +316,7 @@ export default async function BlogArticlePage({
           </h2>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-white/80 sm:text-xl">
             Trouvez votre logement, publiez votre bien ou pilotez votre
-            patrimoine en quelques minutes — la plus grande plateforme
-            immobilière d&apos;Afrique vous attend.
+            patrimoine en quelques minutes sur Kaabo.
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <Button

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   AlertTriangle,
   Award,
@@ -460,7 +461,7 @@ export default async function AdminCompliancePage() {
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <a href="/admin/users">Voir les utilisateurs</a>
+            <Link href="/admin/users">Voir les utilisateurs</Link>
           </Button>
         </CardHeader>
         <CardContent>

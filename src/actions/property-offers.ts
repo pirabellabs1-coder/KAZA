@@ -16,12 +16,13 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { escrowLive } from "@/lib/payments/availability";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
 import { walletDebit } from "@/lib/wallet/spend";
 import { createPayment } from "@/lib/payments";
@@ -29,12 +30,14 @@ import { markOfferDepositPaid } from "@/lib/offers/deposit";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 
 import type { ActionResult } from "./notifications";
+import { relistProperty } from "@/lib/listings/visibility";
+import { isPubliclyVisible } from "@/lib/listings/visibility";
 
 // Pourcentage d'acompte de réservation indicatif (sur le montant de l'offre).
 const RESERVATION_DEPOSIT_RATE = 0.05;
 
 const offerSchema = z.object({
-  propertyId: z.string().uuid("Bien invalide."),
+  propertyId: z.guid("Bien invalide."),
   amount: z
     .number({ message: "Montant requis." })
     .positive("Le montant doit être supérieur à 0.")
@@ -69,7 +72,7 @@ export async function submitPropertyOffer(
   // Charge le bien (type de transaction, statut, vendeur).
   const { data: prop } = await supabase
     .from("properties")
-    .select("id, owner_id, title, listing_type, status")
+    .select("id, owner_id, title, listing_type, status, approved_at")
     .eq("id", parsed.data.propertyId)
     .maybeSingle();
   const property = prop as {
@@ -78,8 +81,12 @@ export async function submitPropertyOffer(
     title: string | null;
     listing_type: string | null;
     status: string | null;
+    approved_at: string | null;
   } | null;
-  if (!property) return { success: false, error: "Bien introuvable." };
+  // Annonce non publique : même réponse qu'une annonce inexistante.
+  if (!property || !isPubliclyVisible({ status: property.status ?? "", approvedAt: property.approved_at })) {
+    return { success: false, error: "Bien introuvable." };
+  }
 
   if (property.listing_type !== "SALE") {
     return { success: false, error: "Ce bien n'est pas à vendre." };
@@ -87,12 +94,7 @@ export async function submitPropertyOffer(
   if (property.owner_id === user.id) {
     return { success: false, error: "Vous ne pouvez pas faire une offre sur votre propre bien." };
   }
-  if (property.status !== "AVAILABLE") {
-    return {
-      success: false,
-      error: "Ce bien n'est plus disponible à la vente.",
-    };
-  }
+
 
   const deposit = Math.round(parsed.data.amount * RESERVATION_DEPOSIT_RATE);
 
@@ -296,6 +298,7 @@ export async function payOfferDepositFromWallet(
   offerId: string,
 ): Promise<ActionResult> {
   if (!offerId) return { success: false, error: "Offre introuvable." };
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   const supabase = await createClient();
   const {
     data: { user },
@@ -369,6 +372,7 @@ export async function initiateOfferDepositPayment(
   reference?: string;
   error?: string;
 }> {
+  if (!escrowLive()) return { success: false, error: "Ce paiement n'est pas encore disponible : Kaabo n'encaisse pas de fonds pour le compte de tiers tant que le cadre réglementaire n'est pas validé." };
   if (!offerId) return { success: false, error: "Offre introuvable." };
   if (!momo?.phone?.trim() || !momo?.network) {
     return { success: false, error: "Opérateur et numéro Mobile Money requis." };
@@ -469,12 +473,20 @@ export async function markPropertySold(offerId: string): Promise<ActionResult> {
     };
   }
 
-  // Offre → CLOSED.
-  await admin
+  // Offre → CLOSED. Passage d'état conditionnel : seul l'appel qui l'obtient
+  // poursuit (deux clics simultanés ne créditent pas deux fois le vendeur).
+  const { data: closedRows, error: closeErr } = await admin
     .from("property_offers")
     .update({ status: "CLOSED", closed_at: new Date().toISOString() })
     .eq("id", offerId)
-    .eq("status", "DEPOSIT_PAID");
+    .eq("status", "DEPOSIT_PAID")
+    .select("id");
+  if (closeErr) {
+    return { success: false, error: "Impossible de finaliser la vente." };
+  }
+  if (!closedRows || (closedRows as unknown[]).length === 0) {
+    return { success: false, error: "Cette vente a déjà été traitée." };
+  }
 
   // Reversement au vendeur : l'acompte NET (acompte − commission Kaabo) est
   // crédité au wallet du vendeur ; Kaabo conserve la commission. Le solde du
@@ -644,13 +656,17 @@ export async function cancelReservation(
   }
 
   // Offre → CANCELLED (garde d'idempotence).
-  const { error: updErr } = await admin
+  const { data: cancelledRows, error: updErr } = await admin
     .from("property_offers")
     .update({ status: "CANCELLED" })
     .eq("id", offerId)
-    .eq("status", "DEPOSIT_PAID");
+    .eq("status", "DEPOSIT_PAID")
+    .select("id");
   if (updErr) {
     return { success: false, error: "Impossible d'annuler la réservation." };
+  }
+  if (!cancelledRows || (cancelledRows as unknown[]).length === 0) {
+    return { success: false, error: "Cette réservation a déjà été traitée." };
   }
 
   // Remboursement de l'acompte au wallet de l'acheteur (idempotent).
@@ -672,13 +688,10 @@ export async function cancelReservation(
     }
   }
 
-  // Bien → AVAILABLE (s'il était réservé).
+  // Bien remis sur le marché (s'il était réservé) : en ligne seulement s'il
+  // est validé, sinon retour en modération.
   if (propertyId) {
-    await admin
-      .from("properties")
-      .update({ status: "AVAILABLE" })
-      .eq("id", propertyId)
-      .eq("status", "RESERVED");
+    await relistProperty(admin, propertyId, "RESERVED");
   }
 
   revalidatePath("/owner/offers");

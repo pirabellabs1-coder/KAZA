@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { redeemPromoForUser } from "@/actions/promo";
 import type { WebhookEvent } from "@/lib/payments/types";

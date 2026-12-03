@@ -161,6 +161,7 @@ const studentNav: NavGroup[] = [
   {
     title: "Suivi",
     items: [
+      { href: "/tenant/wallet", label: "Solde Kaabo", icon: Wallet },
       { href: "/student/finance", label: "Mes finances", icon: Wallet },
       { href: "/student/analytics", label: "Mes analyses", icon: BarChart3 },
       { href: "/student/reports", label: "Rapports", icon: ClipboardList },

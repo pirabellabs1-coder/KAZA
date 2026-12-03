@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import type { SegmentKey } from "@/lib/queries/campaigns";
 

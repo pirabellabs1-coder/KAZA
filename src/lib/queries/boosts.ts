@@ -1,8 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-
-import { createClient } from "@/lib/supabase/server";
+import { getPool } from "@/lib/db/pool";
 
 // =============================================================================
 // Kaabo — Queries boosts d'annonce (server-side)
@@ -11,8 +9,12 @@ import { createClient } from "@/lib/supabase/server";
 // l'annonce remonte en tête de la recherche / des listings publics et reçoit un
 // badge « Sponsorisé ». Ce module expose la lecture des property_id boostés.
 //
-// La table `property_boosts` n'est pas typée dans `src/types/supabase.ts` :
-// on passe par un client générique pour la requête.
+// Lecture par le pool serveur (Lot 2, C2) : la liste des annonces sponsorisées
+// est une information publique (badge affiché), mais la RLS de
+// `property_boosts` ne laisse voir à un utilisateur que SES boosts. Lue avec
+// ses droits, la liste était vide pour les visiteurs et pour la tâche
+// d'alertes : le filtre « Annonces mises en avant » ne trouvait jamais rien.
+// Seuls les identifiants d'annonces sont lus (ni montant ni acheteur).
 // =============================================================================
 
 /**
@@ -20,32 +22,19 @@ import { createClient } from "@/lib/supabase/server";
  * (status = ACTIVE et ends_at dans le futur). Renvoie un `Set` pour un test
  * d'appartenance O(1) côté appelant.
  *
- * Ne lève jamais : en cas d'erreur (table absente, RLS, etc.) renvoie un Set
- * vide — l'absence de boost ne doit pas casser l'affichage des annonces.
+ * Ne lève jamais : en cas d'erreur renvoie un Set vide — l'absence de boost ne
+ * doit pas casser l'affichage des annonces.
  */
 export async function getActiveBoostedPropertyIds(): Promise<Set<string>> {
   try {
-    const supabase = (await createClient()) as unknown as SupabaseClient;
-    const { data, error } = await supabase
-      .from("property_boosts")
-      .select("property_id")
-      .eq("status", "ACTIVE")
-      .gt("ends_at", new Date().toISOString());
-
-    if (error) {
-      console.error("[queries/boosts] getActiveBoostedPropertyIds:", error.message);
-      return new Set();
-    }
-
-    const ids = (data ?? [])
-      .map((row: { property_id?: unknown }) =>
-        typeof row.property_id === "string" ? row.property_id : null,
-      )
-      .filter((id): id is string => Boolean(id));
-
-    return new Set(ids);
+    const { rows } = await getPool().query<{ property_id: string }>(
+      `SELECT DISTINCT property_id::text AS property_id
+         FROM public.property_boosts
+        WHERE status = 'ACTIVE' AND ends_at > NOW() AND property_id IS NOT NULL`,
+    );
+    return new Set(rows.map((r) => r.property_id));
   } catch (err) {
-    console.error("[queries/boosts] getActiveBoostedPropertyIds (catch):", err);
+    console.error("[queries/boosts] getActiveBoostedPropertyIds:", err instanceof Error ? err.message : err);
     return new Set();
   }
 }

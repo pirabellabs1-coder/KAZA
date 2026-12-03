@@ -14,6 +14,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+
+import { publicAddress } from "@/lib/queries/property-search";
 import {
   Building2,
   Facebook,
@@ -30,7 +32,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PropertyCard } from "@/components/property/property-card";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import { getInitials } from "@/lib/utils";
 import type { AgencySettings } from "@/actions/agency-settings";
 
@@ -68,6 +70,9 @@ interface PropertyRow {
   title: string;
   price: number;
   address: string | null;
+  city: string | null;
+  neighborhood: string | null;
+  exact_location_public: boolean;
   bedrooms: number | null;
   bathrooms: number | null;
   square_meters: number | null;
@@ -117,10 +122,11 @@ async function loadAgencyBySlug(slug: string): Promise<AgencyPublicData | null> 
     const { data: rawProps } = await admin
       .from("properties")
       .select(
-        "id, title, price, address, bedrooms, bathrooms, square_meters, property_type",
+        "id, title, price, address, city, neighborhood, exact_location_public, bedrooms, bathrooms, square_meters, property_type",
       )
       .eq("owner_id", agency.id)
       .eq("status", "AVAILABLE")
+      .not("approved_at", "is", null)
       .order("created_at", { ascending: false })
       .limit(12);
 
@@ -150,6 +156,8 @@ async function loadAgencyBySlug(slug: string): Promise<AgencyPublicData | null> 
 
     const properties = props.map((p) => ({
       ...p,
+      // Page publique : jamais l'adresse saisie sans accord du propriétaire.
+      address: publicAddress(p, { strict: true }) || null,
       imageUrl: photoByProperty.get(p.id) ?? "",
     }));
 

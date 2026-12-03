@@ -149,24 +149,6 @@ export function NeighborhoodsComparator({
               </tr>
             </thead>
             <tbody className="divide-y">
-              <Row label="Standing (référentiel)">
-                {stats.map((s) => (
-                  <td key={s.slug} className="p-3">
-                    <span className="inline-flex">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={
-                            i < s.priceTier
-                              ? "size-3.5 fill-amber-400 text-amber-400"
-                              : "size-3.5 text-gray-300"
-                          }
-                        />
-                      ))}
-                    </span>
-                  </td>
-                ))}
-              </Row>
               <Row label="Biens disponibles">
                 {stats.map((s) => (
                   <td key={s.slug} className="p-3 font-semibold">
@@ -228,22 +210,6 @@ export function NeighborhoodsComparator({
                 stats={stats}
                 pick={(a) => a.securityGuard}
               />
-              <Row label="Ambiance">
-                {stats.map((s) => (
-                  <td key={s.slug} className="p-3">
-                    <span className="flex flex-wrap gap-1">
-                      {s.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize text-muted-foreground"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </span>
-                  </td>
-                ))}
-              </Row>
             </tbody>
           </table>
         </div>

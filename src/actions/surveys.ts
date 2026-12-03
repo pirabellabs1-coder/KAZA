@@ -12,10 +12,10 @@ import "server-only";
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 async function getLooseClient(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient;
@@ -30,7 +30,7 @@ export interface SubmitSurveyResult {
 // Les réponses sont libres (scale → number, choice/text → string). On
 // valide juste qu'on a un objet sérialisable JSON et au moins une réponse.
 const submitSchema = z.object({
-  surveyId: z.string().uuid("Sondage invalide."),
+  surveyId: z.guid("Sondage invalide."),
   answers: z
     .record(z.string(), z.union([z.string(), z.number()]))
     .refine((v) => Object.keys(v).length > 0, {

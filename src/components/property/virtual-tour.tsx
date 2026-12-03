@@ -136,7 +136,9 @@ export function VirtualTour({
     );
   }
 
-  const embedSrc = videoUrl ? toEmbedUrl(videoUrl) : undefined;
+  // Fichier vidéo hébergé (envoyé par l'annonceur) ou lien YouTube/Vimeo.
+  const isFileVideo = videoUrl ? /\.(mp4|mov|webm)(\?|#|$)/i.test(videoUrl) : false;
+  const embedSrc = videoUrl ? (isFileVideo ? videoUrl : toEmbedUrl(videoUrl)) : undefined;
   const tourSrc = embedUrl ?? null;
 
   return (
@@ -184,13 +186,24 @@ export function VirtualTour({
             <TabsContent value="video" className="mt-3">
               <div className="relative w-full overflow-hidden rounded-xl bg-black">
                 <div className="relative aspect-video w-full">
-                  <iframe
-                    src={embedSrc}
-                    title="Visite vidéo"
-                    className="absolute inset-0 h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+                  {isFileVideo ? (
+                    <video
+                      src={embedSrc}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      className="absolute inset-0 h-full w-full"
+                      aria-label="Visite vidéo du logement"
+                    />
+                  ) : (
+                    <iframe
+                      src={embedSrc}
+                      title="Visite vidéo"
+                      className="absolute inset-0 h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )}
                 </div>
               </div>
             </TabsContent>
@@ -326,7 +339,16 @@ export function VirtualTour({
               </div>
             )}
 
-            {active === "video" && embedSrc && (
+            {active === "video" && embedSrc && (isFileVideo ? (
+              <video
+                src={embedSrc}
+                controls
+                autoPlay
+                playsInline
+                className="h-full w-full"
+                aria-label="Visite vidéo du logement, plein écran"
+              />
+            ) : (
               <iframe
                 src={embedSrc}
                 title="Visite vidéo plein écran"
@@ -334,7 +356,7 @@ export function VirtualTour({
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
-            )}
+            ))}
 
             {active === "tour360" && tourSrc && (
               <iframe

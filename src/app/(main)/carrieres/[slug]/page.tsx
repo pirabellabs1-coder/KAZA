@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/shared/fade-in";
 import { RevealOnScroll } from "@/components/shared/reveal-on-scroll";
 
+import { listPublishedJobOffers } from "@/lib/queries/careers";
+
 import { JOBS } from "../page";
 
 interface JobDetail {
@@ -200,8 +202,13 @@ const DETAILS: Record<string, JobDetail> = {
 // SEO + static params
 // =============================================================================
 
-export function generateStaticParams() {
-  return JOBS.map((j) => ({ slug: j.slug }));
+// Rendu à la demande : une fiche n'existe que si l'offre est réellement
+// publiée en base (table `job_offers`). Plus aucune offre « en dur ».
+export const dynamic = "force-dynamic";
+
+async function isPublished(slug: string): Promise<boolean> {
+  const offers = await listPublishedJobOffers();
+  return offers.some((o) => o.slug === slug);
 }
 
 export async function generateMetadata({
@@ -211,7 +218,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const job = JOBS.find((j) => j.slug === slug);
-  if (!job) return { title: "Poste introuvable | Kaabo" };
+  if (!job || !(await isPublished(slug))) {
+    return { title: "Poste introuvable", robots: { index: false } };
+  }
   return {
     title: `${job.title} — Carrières Kaabo`,
     description: job.summary,
@@ -235,14 +244,14 @@ export default async function CarrierePostePage({
   const { slug } = await params;
   const job = JOBS.find((j) => j.slug === slug);
   const detail = DETAILS[slug];
-  if (!job || !detail) notFound();
+  if (!job || !detail || !(await isPublished(slug))) notFound();
 
   const otherJobs = JOBS.filter((j) => j.slug !== slug).slice(0, 3);
   const mailSubject = encodeURIComponent(`Candidature — ${job.title}`);
   const mailBody = encodeURIComponent(
     `Bonjour l'équipe Kaabo,\n\nJe souhaite postuler au poste de ${job.title} (${job.location}).\n\nVous trouverez ci-joint mon CV. Quelques lignes sur ma motivation :\n\n— ...\n\nMerci pour votre retour.`,
   );
-  const mailtoHref = `mailto:immobilierkaza@gmail.com?subject=${mailSubject}&body=${mailBody}`;
+  const mailtoHref = `mailto:contact@immo-kaabo.com?subject=${mailSubject}&body=${mailBody}`;
 
   return (
     <div className="bg-white">
@@ -359,7 +368,7 @@ export default async function CarrierePostePage({
                     </a>
                   </Button>
                   <p className="mt-3 text-center text-xs text-muted-foreground">
-                    immobilierkaza@gmail.com
+                    contact@immo-kaabo.com
                   </p>
 
                   <ul className="mt-6 space-y-2 border-t border-gray-100 pt-5 text-sm">

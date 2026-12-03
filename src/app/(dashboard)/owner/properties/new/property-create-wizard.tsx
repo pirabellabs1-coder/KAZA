@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
+import { LocationPicker } from "@/components/maps/location-picker";
 import { toast } from "@/components/ui/toast-helper";
 import {
   AirVent,
@@ -55,7 +56,6 @@ import {
   Loader2,
   MapPin,
   Maximize2,
-  Navigation,
   Save,
   Shield,
   Sofa,
@@ -99,6 +99,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Panorama360Uploader } from "@/components/property/panorama-360-uploader";
 import { PhotoUploader } from "@/components/property/photo-uploader";
+import { VideoUploader } from "@/components/property/video-uploader";
 import { CountryFlag } from "@/components/shared/country-flag";
 import {
   PROPERTY_TYPES,
@@ -282,6 +283,7 @@ const DEFAULTS: PropertyFormData = {
   smokingAllowed: false,
   photos: [],
   videoUrl: "",
+  videoPath: "",
   panorama360Url: "",
   panorama360Scenes: [],
   floorPlanUrl: "",
@@ -496,6 +498,10 @@ export function PropertyCreateWizard({ userId }: { userId: string }) {
           panorama360Scenes: values.panorama360Scenes ?? [],
           locationLatitude: values.lat,
           locationLongitude: values.lng,
+          locationAccuracy: values.locationAccuracy,
+          countryCode: values.countryCode,
+          city: cityLabel || undefined,
+          neighborhood: neighborhoodLabel || undefined,
           photos: [],
         } as unknown as Parameters<typeof createProperty>[0]);
 
@@ -530,6 +536,30 @@ export function PropertyCreateWizard({ userId }: { userId: string }) {
             toast.warning(
               "Annonce créée, mais l'enregistrement des photos a échoué. Vous pourrez les ajouter plus tard.",
             );
+          }
+        }
+
+        // Vidéo envoyée directement dans S3 → rattachement à l'annonce.
+        const videoPath = (values as { videoPath?: string }).videoPath;
+        if (result.data?.id && videoPath) {
+          try {
+            const { saveUploadedVideo } = await import("@/actions/property-videos");
+            const videoResult = await saveUploadedVideo(result.data.id, videoPath);
+            if (!videoResult.success) {
+              toast.warning(`Annonce créée mais la vidéo n'a pas pu être enregistrée : ${videoResult.error}`);
+            }
+          } catch (videoErr) {
+            console.error("[PropertyCreateWizard] saveUploadedVideo error:", videoErr);
+          }
+        }
+
+        // Analyse anti-fraude des médias (en arrière-plan, côté serveur).
+        if (result.data?.id) {
+          try {
+            const { requestListingVerification } = await import("@/actions/listing-verification");
+            void requestListingVerification(result.data.id);
+          } catch {
+            /* l'admin pourra la lancer manuellement */
           }
         }
 
@@ -946,9 +976,6 @@ function Step2Location() {
   const country = countryCode ? getCountryByCode(countryCode) : undefined;
   const city =
     countryCode && citySlug ? getCityBySlug(countryCode, citySlug) : undefined;
-  const neighborhood = city?.neighborhoods.find(
-    (n) => n.slug === neighborhoodSlug,
-  );
 
   // Bascule liste ↔ saisie libre. Initialisée depuis les valeurs du formulaire
   // (utile à la restauration d'un brouillon avec une ville/quartier hors liste).
@@ -992,11 +1019,11 @@ function Step2Location() {
     setCityMode("list");
     setValue("citySlug", slug, { shouldValidate: true, shouldDirty: true });
     setValue("cityName", "", { shouldValidate: false });
-    const c = getCityBySlug(countryCode, slug);
-    if (c) {
-      setValue("lat", c.lat);
-      setValue("lng", c.lng);
-    }
+    // Changer de ville retire le repère : la position d'un logement n'est
+    // jamais déduite du centre-ville, elle est posée sur la carte.
+    setValue("lat", undefined);
+    setValue("lng", undefined);
+    setValue("locationAccuracy", undefined);
   };
 
   const handleNeighborhoodChange = (slug: string) => {
@@ -1012,23 +1039,6 @@ function Step2Location() {
       shouldValidate: true,
       shouldDirty: true,
     });
-  };
-
-  const handleGeolocate = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      toast.error("Géolocalisation non disponible sur votre appareil");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setValue("lat", pos.coords.latitude);
-        setValue("lng", pos.coords.longitude);
-        toast.success("Position détectée");
-      },
-      () => {
-        toast.error("Impossible de récupérer votre position");
-      },
-    );
   };
 
   return (
@@ -1159,12 +1169,7 @@ function Step2Location() {
                 <SelectContent>
                   {city?.neighborhoods.map((n) => (
                     <SelectItem key={n.slug} value={n.slug}>
-                      <div className="flex w-full items-center justify-between gap-3">
-                        <span>{n.name}</span>
-                        <span className="text-xs font-bold text-kaza-blue">
-                          {"€".repeat(n.priceTier)}
-                        </span>
-                      </div>
+                      {n.name}
                     </SelectItem>
                   ))}
                   <SelectItem value={OTHER}>
@@ -1172,15 +1177,6 @@ function Step2Location() {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              {neighborhood && (
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {neighborhood.tags.map((t) => (
-                    <Badge key={t} variant="outline" className="text-[10px]">
-                      {t}
-                    </Badge>
-                  ))}
-                </div>
-              )}
             </>
           )}
           <FieldError message={formState.errors.neighborhoodName?.message} />
@@ -1216,41 +1212,23 @@ function Step2Location() {
           />
         </div>
 
-        {/* MINI CARTE */}
+        {/* POSITION SUR LA CARTE */}
         <div className="lg:col-span-2">
-          <Label className="text-sm font-semibold">Localisation GPS</Label>
-          <div className="mt-1.5 overflow-hidden rounded-xl border bg-gradient-to-br from-kaza-blue/5 via-muted to-kaza-green/5">
-            <div className="relative h-44 w-full">
-              {/* Grille décorative */}
-              <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(to_right,rgba(0,0,0,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,0,0,0.06)_1px,transparent_1px)] [background-size:24px_24px]" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                {lat && lng ? (
-                  <div className="text-center">
-                    <div className="relative inline-flex">
-                      <span className="absolute -inset-3 animate-ping rounded-full bg-kaza-blue/30" />
-                      <MapPin className="relative size-8 text-kaza-blue drop-shadow" />
-                    </div>
-                    <p className="mt-3 text-sm font-medium text-foreground">
-                      {lat.toFixed(4)}, {lng.toFixed(4)}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Sélectionnez une ville pour pré-remplir la localisation
-                  </p>
-                )}
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleGeolocate}
-                className="absolute bottom-3 right-3 gap-1.5 bg-white"
-              >
-                <Navigation className="size-3.5" />
-                Centrer sur ma position
-              </Button>
-            </div>
+          <Label className="text-sm font-semibold">
+            Position du logement sur la carte{" "}
+            <span className="text-xs font-normal text-muted-foreground">(recommandé)</span>
+          </Label>
+          <div className="mt-1.5">
+            <LocationPicker
+              lat={typeof lat === "number" ? lat : undefined}
+              lng={typeof lng === "number" ? lng : undefined}
+              center={city ? { lat: city.lat, lng: city.lng } : undefined}
+              onChange={(value) => {
+                setValue("lat", value?.lat, { shouldDirty: true });
+                setValue("lng", value?.lng, { shouldDirty: true });
+                setValue("locationAccuracy", value?.accuracy, { shouldDirty: true });
+              }}
+            />
           </div>
         </div>
       </div>
@@ -1511,6 +1489,7 @@ function Step5Media({ userId }: { userId: string }) {
   const photos = (watch("photos") ?? []) as string[];
   const panoramaScenes = watch("panorama360Scenes") ?? [];
   const videoUrl = watch("videoUrl");
+  const videoPath = watch("videoPath");
   const floorPlanUrl = watch("floorPlanUrl");
 
   return (
@@ -1558,13 +1537,17 @@ function Step5Media({ userId }: { userId: string }) {
             </span>
           </h4>
         </div>
-        <Input
-          placeholder="https://youtube.com/watch?v=... ou https://vimeo.com/..."
-          {...register("videoUrl")}
+        <p className="mb-3 text-xs text-muted-foreground">
+          Filmez chaque pièce : la vidéo rassure les locataires et sert à la
+          vérification anti-fraude de l&apos;annonce.
+        </p>
+        <VideoUploader
+          value={videoUrl && videoPath ? { url: videoUrl, path: videoPath } : null}
+          onChange={(v) => {
+            setValue("videoUrl", v?.url ?? "", { shouldDirty: true });
+            setValue("videoPath", v?.path ?? "", { shouldDirty: true });
+          }}
         />
-        {videoUrl && (
-          <p className="mt-2 text-xs text-kaza-green">Vidéo enregistrée</p>
-        )}
         <FieldError message={formState.errors.videoUrl?.message} />
       </section>
 

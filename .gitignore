@@ -61,3 +61,11 @@ scripts/
 _*.log
 build-err.log
 .props_tmp.json
+
+# Artefacts de déploiement local
+.deploy-tmp/
+
+# Saisie locale de secrets (jamais versionnée)
+*.local.txt
+
+infra/aws/.lambda-build/

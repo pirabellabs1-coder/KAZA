@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Photo non fournie">
+  <rect width="800" height="600" fill="#EEF2F6"/>
+  <g fill="none" stroke="#9FB1C1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 330 400 240l100 90"/>
+    <path d="M325 312v98h150v-98"/>
+    <path d="M380 410v-52h40v52"/>
+  </g>
+  <text x="400" y="470" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" fill="#6B7F92">Photo non fournie</text>
+</svg>

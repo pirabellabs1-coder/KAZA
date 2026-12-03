@@ -1,18 +1,19 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 import { createEmailOtp, verifyEmailOtp, type OtpPurpose } from "@/lib/auth/otp";
 import { track } from "@/lib/analytics/track";
-import { DEMO_SESSION_COOKIE } from "@/lib/auth/demo-session";
-import type { LoginFormData, SignupFormData } from "@/validators/auth";
+import { ROLE_LANDING as ROLE_LANDING_SHARED } from "@/lib/auth/landing";
+import { signupSchema, type LoginFormData, type SignupFormData } from "@/validators/auth";
 
 type AuthResult = {
   error?: string;
@@ -60,15 +61,7 @@ const ROLE_LABELS: Record<AuthRole, string> = {
   ADMIN: "Administrateur",
 };
 
-const ROLE_LANDING: Record<AuthRole, string> = {
-  OWNER: "/owner/properties",
-  TENANT: "/tenant/saved",
-  STUDENT: "/student/colocations",
-  AGENCY: "/agency",
-  BUYER: "/buyer",
-  DEVELOPER: "/developers",
-  ADMIN: "/admin",
-};
+const ROLE_LANDING: Record<AuthRole, string> = ROLE_LANDING_SHARED as Record<AuthRole, string>;
 
 function adminClient(): SupabaseClient {
   return createAdminClient() as unknown as SupabaseClient;
@@ -80,15 +73,17 @@ function adminClient(): SupabaseClient {
  */
 async function clearDemoSessionCookie() {
   const store = await cookies();
-  store.delete(DEMO_SESSION_COOKIE);
+  store.delete("kaza-demo-session"); // ancien cookie de démo, nettoyé au passage
 }
 
 /** Retourne l'id du compte associé à un email (ou null s'il n'existe pas). */
 async function findUserIdByEmail(email: string): Promise<string | null> {
+  // Égalité stricte (les e-mails sont stockés en minuscules) : un ILIKE
+  // laisserait « _ » et « % » servir de jokers → détournement de compte.
   const { data } = await adminClient()
     .from("users")
     .select("id")
-    .ilike("email", email.trim())
+    .eq("email", email.trim().toLowerCase())
     .maybeSingle();
   return (data as { id?: string } | null)?.id ?? null;
 }
@@ -231,13 +226,33 @@ async function applyReferralBonus(
   }
 }
 
+/**
+ * Validation SERVEUR des données d'inscription (les server actions sont
+ * appelables directement : la validation du formulaire ne suffit pas).
+ * Le schéma n'autorise pas le rôle ADMIN.
+ */
+function parseSignup(data: SignupFormData): { data: SignupFormData } | { error: string } {
+  const parsed = signupSchema.safeParse(data);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Données d'inscription invalides." };
+  }
+  if ((parsed.data.role as string) === "ADMIN") {
+    return { error: "Rôle non autorisé." };
+  }
+  return { data: parsed.data as SignupFormData };
+}
+
 // =============================================================================
 // SIGNUP — Étape 1 : envoi d'un code de vérification par email
 // =============================================================================
 
 export async function requestSignupCode(
-  data: SignupFormData,
+  rawData: SignupFormData,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("signup", 6, 900_000))) return { error: TOO_MANY };
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = data.email?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 
@@ -276,9 +291,12 @@ export async function requestSignupCode(
 // =============================================================================
 
 export async function verifySignupCode(
-  data: SignupFormData,
+  rawData: SignupFormData,
   code: string,
 ): Promise<AuthResult> {
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = data.email?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 
@@ -292,7 +310,10 @@ export async function verifySignupCode(
  * Crée le compte (email confirmé) + parrainage/notif + connexion immédiate.
  * Partagé par l'inscription par code et l'inscription directe.
  */
-async function createAndSignIn(data: SignupFormData): Promise<AuthResult> {
+async function createAndSignIn(rawData: SignupFormData): Promise<AuthResult> {
+  const checked = parseSignup(rawData);
+  if ("error" in checked) return { error: checked.error };
+  const data = checked.data;
   const email = (data.email ?? "").trim().toLowerCase();
   const role = data.role as AuthRole;
   const admin = adminClient();
@@ -350,6 +371,13 @@ async function createAndSignIn(data: SignupFormData): Promise<AuthResult> {
 // LOGIN — Supabase Auth
 // =============================================================================
 export async function login(data: LoginFormData): Promise<AuthResult> {
+  // 10 essais / 10 min par adresse IP, et 8 par compte visé (anti-force brute).
+  if (
+    !(await rateLimit("login", 10, 600_000)) ||
+    !(await rateLimit("login-account", 8, 600_000, String(data.email ?? "").trim().toLowerCase()))
+  ) {
+    return { error: TOO_MANY };
+  }
   const supabase = await createClient();
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email: data.email,
@@ -398,6 +426,7 @@ export async function login(data: LoginFormData): Promise<AuthResult> {
 export async function loginAsAdmin(
   data: LoginFormData,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("admin-login", 6, 900_000))) return { error: TOO_MANY };
   const supabase = await createClient();
   const { data: authData, error } = await supabase.auth.signInWithPassword({
     email: data.email,
@@ -411,6 +440,17 @@ export async function loginAsAdmin(
           ? "Email ou mot de passe incorrect."
           : error.message,
     };
+  }
+
+  // Compte protégé par la 2FA : le rôle sera contrôlé après le code
+  // (verifyAdminMfaLogin), aucune session n'est ouverte d'ici là.
+  try {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
+      return { success: true, mfaRequired: true };
+    }
+  } catch {
+    /* pas de 2FA détectable : on continue */
   }
 
   // Rôle canonique depuis public.users (fallback metadata).
@@ -427,9 +467,10 @@ export async function loginAsAdmin(
   }
 
   if (role !== "ADMIN") {
-    // Non-admin : on referme immédiatement la session ouverte.
+    // Non-admin : on referme immédiatement la session ouverte, avec le même
+    // message qu'un identifiant erroné (rien ne révèle quels comptes sont admin).
     await supabase.auth.signOut();
-    return { error: "Accès réservé aux administrateurs." };
+    return { error: "Email ou mot de passe incorrect." };
   }
 
   await track({ eventType: "LOGIN" });
@@ -478,6 +519,34 @@ export async function verifyMfaLogin(code: string): Promise<AuthResult> {
   return { success: true, redirectTo: ROLE_LANDING[role] ?? "/dashboard" };
 }
 
+/**
+ * Second facteur du portail admin : ouvre la session puis exige le rôle
+ * ADMIN en base (sinon la session est refermée aussitôt).
+ */
+export async function verifyAdminMfaLogin(code: string): Promise<AuthResult> {
+  const res = await verifyMfaLogin(code);
+  if (res.error) return res;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  let role: string | undefined;
+  if (user) {
+    const { data: prof } = await adminClient()
+      .from("users")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    role = (prof as { role?: string } | null)?.role;
+  }
+  if (role !== "ADMIN") {
+    await supabase.auth.signOut();
+    return { error: "Code ou identifiants incorrects." };
+  }
+  return { success: true, redirectTo: "/admin" };
+}
+
 // =============================================================================
 // LOGOUT
 // =============================================================================
@@ -494,6 +563,7 @@ export async function logout(): Promise<void> {
 export async function requestPasswordResetCode(
   rawEmail: string,
 ): Promise<AuthResult> {
+  if (!(await rateLimit("password-reset", 5, 900_000))) return { error: TOO_MANY };
   const email = rawEmail?.trim().toLowerCase();
   if (!email) return { error: "Adresse email requise." };
 
@@ -501,7 +571,7 @@ export async function requestPasswordResetCode(
   if (!EMAIL_OTP_ENABLED) {
     return {
       error:
-        "La réinitialisation par email sera bientôt disponible. En attendant, écrivez à immobilierkaza@gmail.com pour réinitialiser votre mot de passe.",
+        "La réinitialisation par email sera bientôt disponible. En attendant, écrivez à contact@immo-kaabo.com pour réinitialiser votre mot de passe.",
     };
   }
 

@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { dispatchNotification } from "@/lib/notifications/dispatch";
+import { relistProperty } from "@/lib/listings/visibility";
 
 // =============================================================================
 // Kaabo — Fin de bail automatique
@@ -89,13 +90,10 @@ export async function completeEndedRentals(
       }
     }
 
-    // Bien → AVAILABLE (s'il était loué).
+    // Bien remis sur le marché (s'il était loué) : en ligne seulement s'il
+    // est validé, sinon retour en modération.
     if (propertyId) {
-      const { error: propErr } = await admin
-        .from("properties")
-        .update({ status: "AVAILABLE" })
-        .eq("id", propertyId)
-        .eq("status", "RENTED");
+      const { error: propErr } = await relistProperty(admin, propertyId, "RENTED");
       if (!propErr) freed += 1;
     }
 

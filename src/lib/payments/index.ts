@@ -1,6 +1,6 @@
 import "server-only";
 
-import { feexpayClient } from "./feexpay";
+import { feexpayClient, type FeexpayWebhookHeaders } from "./feexpay";
 import { kkiapayClient } from "./kkiapay";
 import {
   type CreateMobileMoneyInput,
@@ -75,10 +75,11 @@ export async function getPaymentStatus(
 }
 
 /**
- * Verifie la signature d'un webhook FeexPay (si un secret est configure).
+ * Vérifie la signature d'un webhook FeexPay (en-têtes x-feexpay-signature,
+ * x-feexpay-timestamp, x-feexpay-delivery-id).
  */
-export function verifyWebhook(rawBody: string, signature?: string): boolean {
-  return feexpayClient.verifyWebhookSignature(rawBody, signature);
+export function verifyWebhook(rawBody: string, headers: FeexpayWebhookHeaders): boolean {
+  return feexpayClient.verifyWebhookSignature(rawBody, headers);
 }
 
 /**

@@ -1,10 +1,11 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
@@ -142,6 +143,7 @@ async function persistContactMessage(args: {
 export async function sendContactMessage(
   formData: unknown,
 ): Promise<ContactResult> {
+  if (!(await rateLimit("contact", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = ContactSchema.safeParse(formData);
   if (!parsed.success) {
     return { success: false, error: "Formulaire invalide." };
@@ -169,7 +171,7 @@ export async function sendContactMessage(
 
   // 2. Email équipe (best-effort) --------------------------------------------
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,
@@ -205,6 +207,7 @@ export async function sendContactMessage(
 export async function submitContactMessage(
   input: SubmitContactInput,
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await rateLimit("contact", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = SubmitContactSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -234,7 +237,7 @@ export async function submitContactMessage(
 
   // 2 & 3 — Emails best-effort ------------------------------------------------
   const recipient =
-    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+    process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
   try {
     await sendEmail(
       recipient,

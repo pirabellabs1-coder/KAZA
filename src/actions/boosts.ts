@@ -17,10 +17,11 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { paymentsLive } from "@/lib/payments/availability";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { createPayment } from "@/lib/payments";
 import type { MomoCheckoutFields } from "@/lib/payments/types";
 import { walletDebit } from "@/lib/wallet/spend";
@@ -165,6 +166,7 @@ export async function initiateBoostCheckout(
   input: ActivateBoostInput,
   momo: MomoCheckoutFields,
 ): Promise<BoostCheckoutResult> {
+  if (!paymentsLive()) return { success: false, error: "Le paiement en ligne n'est pas encore activé sur Kaabo." };
   const { propertyId, plan } = input;
 
   // Prix et durée imposés par le catalogue serveur (jamais l'input client).

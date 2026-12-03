@@ -1,6 +1,7 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
+import { freshnessDeadlines, isAwaitingConfirmation, latestAvailabilityEvents } from "@/lib/listings/freshness";
 
 // =============================================================================
 // Kaabo — Queries propriétés par owner (server-side)
@@ -22,6 +23,15 @@ export interface OwnerProperty {
   viewsCount: number;
   createdAt: string;
   primaryPhotoUrl: string | null;
+  /** Fraîcheur (Lot 2, C3) — visible uniquement dans l'espace gestionnaire. */
+  availabilityConfirmedAt: string | null;
+  /** En ligne mais 14 jours ou plus sans confirmation. */
+  awaitingConfirmation: boolean;
+  /** Hors marché suite au retrait automatique (30 jours sans confirmation). */
+  expiredForFreshness: boolean;
+  /** Échéances calculées côté serveur (src/lib/listings/freshness.ts). */
+  staleAt: string | null;
+  expireAt: string | null;
 }
 
 export interface OwnerPortfolioStats {
@@ -44,7 +54,7 @@ export async function listPropertiesByOwner(
       `
       id, title, description, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
-      views_count, created_at,
+      views_count, created_at, availability_confirmed_at, approved_at,
       photos:property_photos(photo_url, display_order)
     `,
     )
@@ -55,6 +65,13 @@ export async function listPropertiesByOwner(
     console.error("[owner-properties] listPropertiesByOwner:", error.message);
     return [];
   }
+
+  const now = new Date();
+  // Dernier événement de fraîcheur : distingue un retrait automatique d'une
+  // mise hors marché volontaire.
+  const lastEvents = await latestAvailabilityEvents(
+    (data ?? []).filter((p) => p.status === "UNAVAILABLE").map((p) => p.id as string),
+  );
 
   return (data ?? []).map((p): OwnerProperty => {
     const photos =
@@ -78,6 +95,14 @@ export async function listPropertiesByOwner(
       viewsCount: (p.views_count as number) ?? 0,
       createdAt: p.created_at as string,
       primaryPhotoUrl: photos[0]?.photo_url ?? null,
+      availabilityConfirmedAt: (p.availability_confirmed_at as string | null) ?? null,
+      awaitingConfirmation:
+        p.status === "AVAILABLE" && isAwaitingConfirmation(p.availability_confirmed_at as string | null, now),
+      // Masquée par la modération (approved_at nul) : ce n'est pas un retrait faute de confirmation.
+      expiredForFreshness:
+        p.status === "UNAVAILABLE" && p.approved_at != null && lastEvents.get(p.id as string) === "EXPIRED",
+      expireAt: freshnessDeadlines(p.availability_confirmed_at as string | null)?.expireAt.toISOString() ?? null,
+      staleAt: freshnessDeadlines(p.availability_confirmed_at as string | null)?.staleAt.toISOString() ?? null,
     };
   });
 }

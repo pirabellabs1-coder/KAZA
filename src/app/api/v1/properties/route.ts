@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { publicAddress } from "@/lib/queries/property-search";
 import { NextResponse, type NextRequest } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 
 // =============================================================================
@@ -104,9 +105,10 @@ export async function GET(req: NextRequest) {
     .from("properties")
     .select(
       `id, title, description, listing_type, price, bedrooms, bathrooms,
-       square_meters, property_type, address, status, created_at`,
+       square_meters, property_type, address, city, neighborhood, exact_location_public, status, created_at`,
     )
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -131,7 +133,8 @@ export async function GET(req: NextRequest) {
     bathrooms: p.bathrooms,
     squareMeters: p.square_meters,
     propertyType: p.property_type,
-    address: p.address,
+    // Même règle que le site : adresse précise seulement si le propriétaire l'a autorisée.
+    address: publicAddress(p, { strict: true }),
     createdAt: p.created_at,
   }));
 
@@ -215,6 +218,9 @@ export async function POST(req: NextRequest) {
     property_type: propertyType,
     listing_type: listingType,
     address: String(body?.address ?? "").trim() || null,
+    // Zone affichée publiquement (l'adresse saisie, elle, reste privée).
+    city: String(body?.city ?? "").trim().slice(0, 80) || null,
+    neighborhood: String(body?.neighborhood ?? "").trim().slice(0, 80) || null,
     bedrooms: Number.isFinite(Number(body?.bedrooms))
       ? Number(body.bedrooms)
       : null,
@@ -224,13 +230,14 @@ export async function POST(req: NextRequest) {
     square_meters: Number.isFinite(Number(body?.squareMeters))
       ? Number(body.squareMeters)
       : null,
-    status: "AVAILABLE",
+    // Comme toute annonce, elle passe par la modération avant d'être en ligne.
+    status: "PENDING_REVIEW",
   };
 
   const { data: created, error } = await admin
     .from("properties")
     .insert(insert)
-    .select("id, title, price, property_type, listing_type, address, status")
+    .select("id, title, price, property_type, listing_type, address, city, neighborhood, exact_location_public, status")
     .single();
 
   if (error || !created) {
@@ -250,7 +257,7 @@ export async function POST(req: NextRequest) {
     price: Number(created.price),
     listingType: created.listing_type,
     propertyType: created.property_type,
-    address: created.address,
+    address: publicAddress(created, { strict: true }),
     source: "api",
   });
 

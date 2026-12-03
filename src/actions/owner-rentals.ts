@@ -11,10 +11,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
@@ -22,6 +22,7 @@ import { sendSms } from "@/lib/sms/twilio";
 import { formatFcfa } from "@/lib/utils";
 
 import type { ActionResult } from "./notifications";
+import { relistProperty } from "@/lib/listings/visibility";
 
 /**
  * Résilie un bail dont l'utilisateur courant est le propriétaire du bien.
@@ -85,13 +86,10 @@ export async function terminateOwnerRental(
     return { success: false, error: "Impossible de résilier le bail." };
   }
 
-  // Libère le bien pour qu'il puisse être reloué.
+  // Libère le bien pour qu'il puisse être reloué (en ligne seulement s'il
+  // est validé, sinon retour en modération).
   if (propertyId) {
-    await admin
-      .from("properties")
-      .update({ status: "AVAILABLE" })
-      .eq("id", propertyId)
-      .eq("status", "RENTED");
+    await relistProperty(admin, propertyId, "RENTED");
   }
 
   // Notifie les deux parties (best-effort, n'interrompt pas l'action).

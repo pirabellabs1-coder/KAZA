@@ -72,7 +72,7 @@ const PROFILES: Profile[] = [
         icon: CalendarCheck,
         title: "Réservez",
         description:
-          "Bloquez le logement en payant la caution via l'escrow Kaabo. Vos fonds restent sécurisés jusqu'à la remise effective des clés.",
+          "Après la visite, convenez des conditions avec le propriétaire et signez le contrat. Réglez la caution et le premier loyer sur Kaabo : ils restent en séquestre jusqu'à la remise des clés.",
       },
       {
         icon: KeyRound,
@@ -99,7 +99,7 @@ const PROFILES: Profile[] = [
         icon: Megaphone,
         title: "Publiez votre annonce",
         description:
-          "Ajoutez photos, plans et description en 10 minutes. Notre équipe valide votre annonce sous 24h et la rend visible auprès de milliers de candidats.",
+          "Ajoutez photos, plans et description en 10 minutes. Notre équipe relit votre annonce avant de la mettre en ligne.",
       },
       {
         icon: Inbox,
@@ -111,13 +111,13 @@ const PROFILES: Profile[] = [
         icon: UserCheck,
         title: "Sélectionnez votre locataire",
         description:
-          "Choisissez en toute confiance grâce aux vérifications KYC, à l'historique de paiement et aux références d'anciens bailleurs.",
+          "Choisissez votre locataire à partir de son dossier et de son statut de vérification d'identité.",
       },
       {
         icon: Banknote,
         title: "Percevez vos loyers",
         description:
-          "Encaissement automatique chaque mois via paiement intégré. Relances et reporting inclus. Plus jamais d'impayés non suivis.",
+          "Suivez vos locations et vos contrats depuis votre espace. L'encaissement en ligne des loyers n'est pas encore activé.",
       },
     ],
   },

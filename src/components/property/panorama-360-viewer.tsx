@@ -84,15 +84,16 @@ export function Panorama360Viewer({
   const imgRef = useRef<HTMLImageElement>(null);
   const [offsetX, setOffsetX] = useState(0);
   const [zoom, setZoom] = useState(1);
-  const [isLoaded, setIsLoaded] = useState(false);
+  // URL de la dernière image chargée : "chargé" est dérivé de la scène courante.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const isLoaded = loadedSrc === currentSrc;
   const [isDragging, setIsDragging] = useState(false);
   const [rotating, setRotating] = useState(autoRotate);
   const dragStart = useRef<{ x: number; offsetX: number } | null>(null);
 
-  // Au changement de scène : on relance le chargement et on positionne
+  // Au changement de scène (le chargement est dérivé de `loadedSrc`), on positionne
   // l'image selon l'orientation de départ réglée par le propriétaire.
   useEffect(() => {
-    setIsLoaded(false);
     const width = containerRef.current?.clientWidth ?? 0;
     const frac = Math.min(Math.max(currentStart, 0), 1);
     setOffsetX(-frac * width);
@@ -168,7 +169,7 @@ export function Panorama360Viewer({
         ref={imgRef}
         src={currentSrc}
         alt={currentLabel ?? alt}
-        onLoad={() => setIsLoaded(true)}
+        onLoad={() => setLoadedSrc(currentSrc)}
         className={cn(
           "h-full select-none object-cover pointer-events-none transition-opacity duration-500",
           isLoaded ? "opacity-100" : "opacity-0",

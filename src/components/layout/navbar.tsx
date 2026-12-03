@@ -30,6 +30,7 @@ import {
   Code2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -42,7 +43,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CountryFlag } from "@/components/shared/country-flag";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn, getInitials } from "@/lib/utils";
 import { logout } from "@/actions/auth";
 
@@ -330,9 +331,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-kaza-navy">
-            <span className="text-sm font-bold text-white">K</span>
-          </div>
+          <KaaboMark variant="navy" className="size-9" />
           <span className="font-heading text-xl font-bold text-kaza-navy">
             Kaabo
           </span>
@@ -557,6 +556,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
             side="right"
             className="w-[88vw] max-w-sm overflow-y-auto p-0"
           >
+            <SheetTitle className="sr-only">Menu principal</SheetTitle>
             <div className="flex h-full flex-col">
               {/* Header */}
               <div className="border-b bg-gradient-to-br from-kaza-navy to-[#0F2A40] px-5 py-6 text-white">
@@ -565,9 +565,7 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
                   onClick={() => setIsOpen(false)}
                   className="flex items-center gap-2"
                 >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
-                    <span className="text-sm font-bold text-kaza-navy">K</span>
-                  </div>
+                  <KaaboMark variant="white" className="size-9" />
                   <span className="font-heading text-xl font-bold">Kaabo</span>
                 </Link>
                 <p className="mt-3 text-xs text-white/70">
@@ -681,16 +679,41 @@ export function Navbar({ user = null }: { user?: NavbarUser | null }) {
 
               {/* Footer du menu mobile */}
               <div className="space-y-2 border-t bg-muted/30 px-4 py-4">
-                <Button variant="outline" className="w-full" asChild>
-                  <Link href="/login" onClick={() => setIsOpen(false)}>
-                    Connexion
-                  </Link>
-                </Button>
-                <Button className="w-full" asChild>
-                  <Link href="/signup" onClick={() => setIsOpen(false)}>
-                    Créer mon compte
-                  </Link>
-                </Button>
+                {user ? (
+                  <>
+                    <p className="truncate px-1 text-xs text-muted-foreground">
+                      Connecté : {user.firstName} {user.lastName}
+                    </p>
+                    <Button className="w-full" asChild>
+                      <Link href={dashboardHref(user.role)} onClick={() => setIsOpen(false)}>
+                        Mon espace
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => {
+                        setIsOpen(false);
+                        void handleLogout();
+                      }}
+                    >
+                      Se déconnecter
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="outline" className="w-full" asChild>
+                      <Link href="/login" onClick={() => setIsOpen(false)}>
+                        Connexion
+                      </Link>
+                    </Button>
+                    <Button className="w-full" asChild>
+                      <Link href="/signup" onClick={() => setIsOpen(false)}>
+                        Créer mon compte
+                      </Link>
+                    </Button>
+                  </>
+                )}
                 <div className="flex items-center justify-center gap-2 pt-2 text-[10px] text-muted-foreground">
                   <CountryFlag code="BJ" className="h-3 w-4" />
                   Made in Bénin · FR

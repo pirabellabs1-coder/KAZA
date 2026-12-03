@@ -11,10 +11,10 @@ import "server-only";
 // auth.uid()) — l'appelant passe son propre id.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 
 async function loose(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient;
@@ -546,6 +546,26 @@ export async function getAgencyTenantDetail(
         startDate: r.start_date,
         endDate: r.end_date,
       }));
+    }
+
+    // Accès réservé aux locataires liés à un bien de l'appelant (bail,
+    // candidature ou demande de visite) : sinon, n'importe quel identifiant
+    // exposerait l'e-mail et le téléphone d'un utilisateur.
+    if (rentals.length === 0) {
+      if (propIds.length === 0) return null;
+      const [{ count: apps }, { count: visits }] = await Promise.all([
+        supabase
+          .from("rental_applications")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .in("property_id", propIds),
+        supabase
+          .from("visit_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .in("property_id", propIds),
+      ]);
+      if (!apps && !visits) return null;
     }
 
     // Paiements complétés du locataire sur les baux de l'agence

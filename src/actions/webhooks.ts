@@ -4,9 +4,9 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { WEBHOOK_EVENTS } from "@/lib/webhooks/events";
 
 // =============================================================================

@@ -36,6 +36,8 @@ export function PullToRefresh({
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  // Miroir "rendu" de `startY !== null` : un ref ne doit pas etre lu au rendu.
+  const [isTouching, setIsTouching] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -50,6 +52,7 @@ export function PullToRefresh({
     const el = containerRef.current;
     if (!el || el.scrollTop > 0) return;
     startY.current = e.touches[0]?.clientY ?? null;
+    setIsTouching(startY.current !== null);
   };
 
   const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
@@ -68,10 +71,12 @@ export function PullToRefresh({
   const handleTouchEnd = async () => {
     if (!enabled || refreshing) {
       startY.current = null;
+      setIsTouching(false);
       return;
     }
     const distance = pull;
     startY.current = null;
+    setIsTouching(false);
     if (distance >= threshold) {
       setRefreshing(true);
       setPull(threshold);
@@ -117,7 +122,7 @@ export function PullToRefresh({
       <div
         style={{
           transform: pull > 0 ? `translateY(${pull}px)` : undefined,
-          transition: startY.current === null ? 'transform 200ms ease-out' : undefined,
+          transition: !isTouching ? 'transform 200ms ease-out' : undefined,
         }}
       >
         {children}

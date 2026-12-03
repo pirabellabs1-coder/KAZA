@@ -13,7 +13,7 @@ import "server-only";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export type RefundRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 

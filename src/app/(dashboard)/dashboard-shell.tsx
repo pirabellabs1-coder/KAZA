@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -30,8 +35,9 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { PushTokenRegister } from "@/components/shared/push-token-register";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { getInitials } from "@/lib/utils";
+import { KaaboMark } from "@/components/brand/kaabo-logo";
 import { logout } from "@/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { getUnreadNotificationCount } from "@/actions/live-updates";
 
 const ROLE_LABELS: Record<string, string> = {
   OWNER: "Propriétaire",
@@ -59,6 +65,42 @@ interface DashboardShellProps {
 
 const SIDEBAR_COLLAPSED_KEY = "kaza:sidebar-collapsed";
 
+// Sidebar collapsed flag, persisted in localStorage and exposed through
+// useSyncExternalStore (server snapshot = expanded). The in-memory value is a
+// fallback when localStorage is unavailable (private mode, quota, etc.).
+let memoryCollapsed = false;
+const collapsedListeners = new Set<() => void>();
+
+function subscribeCollapsed(listener: () => void) {
+  collapsedListeners.add(listener);
+  return () => {
+    collapsedListeners.delete(listener);
+  };
+}
+
+function getCollapsedSnapshot(): boolean {
+  try {
+    const stored = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    return stored === null ? memoryCollapsed : stored === "1";
+  } catch {
+    return memoryCollapsed;
+  }
+}
+
+function getCollapsedServerSnapshot(): boolean {
+  return false;
+}
+
+function setStoredCollapsed(next: boolean) {
+  memoryCollapsed = next;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+  } catch {
+    // ignore
+  }
+  collapsedListeners.forEach((listener) => listener());
+}
+
 export function DashboardShell({
   user,
   initialUnreadCount = 0,
@@ -68,89 +110,56 @@ export function DashboardShell({
   const [searchQuery, setSearchQuery] = useState("");
   const [isPending, startTransition] = useTransition();
   // Sidebar collapse state — persisté en localStorage. Vrai = sidebar masquée.
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    getCollapsedSnapshot,
+    getCollapsedServerSnapshot,
+  );
   // Compteur de notifications non lues — initialisé côté serveur puis tenu à
-  // jour en temps réel via Supabase Realtime (INSERT/UPDATE sur notifications).
+  // jour par polling (toutes les 30 s).
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
 
-  // Resynchronise si le serveur renvoie un nouveau compte (revalidation/nav).
-  useEffect(() => {
+  // Resynchronise si le serveur renvoie un nouveau compte (revalidation/nav) :
+  // ajustement pendant le rendu en mémorisant la prop précédente.
+  const [prevInitialUnreadCount, setPrevInitialUnreadCount] =
+    useState(initialUnreadCount);
+  if (prevInitialUnreadCount !== initialUnreadCount) {
+    setPrevInitialUnreadCount(initialUnreadCount);
     setUnreadCount(initialUnreadCount);
-  }, [initialUnreadCount]);
+  }
 
-  // Abonnement Realtime : on recompte les non-lues à chaque changement sur
-  // la table notifications de l'utilisateur courant (nouvelle notif, lecture).
+  // Polling : on recompte les non-lues toutes les 30 s (et au retour sur
+  // l'onglet). Remplace l'ancien canal Supabase Realtime.
   useEffect(() => {
     if (!user.id) return;
-    const supabase = createClient();
+    let cancelled = false;
 
     async function refreshCount() {
+      if (document.visibilityState !== "visible") return;
       // try/catch : un echec reseau ne doit pas faire planter le shell, on
       // conserve simplement le dernier compteur connu.
       try {
-        const { count } = await supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .is("read_at", null);
-        setUnreadCount(count ?? 0);
+        const count = await getUnreadNotificationCount();
+        if (!cancelled && count !== null) setUnreadCount(count);
       } catch (err) {
         if (process.env.NODE_ENV !== "production") {
-           
           console.error("[dashboard-shell] refreshCount:", err);
         }
       }
     }
 
-    const channel = supabase
-      .channel(`notifications:${user.id}`)
-      .on(
-        "postgres_changes" as never,
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${user.id}`,
-        } as never,
-        () => {
-          void refreshCount();
-        },
-      )
-      .subscribe((status) => {
-        // Gestion d'erreur Realtime : on log les etats degradant sans geler
-        // l'UI. Le compteur reste sur sa derniere valeur connue (SSR ou refetch).
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          if (process.env.NODE_ENV !== "production") {
-             
-            console.error("[dashboard-shell] Realtime notifications:", status);
-          }
-        }
-      });
-
+    const id = window.setInterval(() => void refreshCount(), 30_000);
+    const onVisible = () => void refreshCount();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user.id]);
 
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-      if (stored === "1") setCollapsed(true);
-    } catch {
-      // ignore
-    }
-  }, []);
-
   const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setStoredCollapsed(!collapsed);
   };
 
   const handleLogout = () => {
@@ -171,9 +180,7 @@ export function DashboardShell({
       >
         <div className="flex h-16 shrink-0 items-center border-b border-border bg-white px-4">
           <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-kaza-navy">
-              <span className="text-sm font-bold text-white">K</span>
-            </div>
+            <KaaboMark className="size-8" />
             <span className="font-heading text-xl font-bold text-kaza-navy">
               Kaabo
             </span>
@@ -204,9 +211,7 @@ export function DashboardShell({
           <MobileNav role={user.role} />
 
           <Link href="/" className="flex items-center gap-2 lg:hidden">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-kaza-navy">
-              <span className="text-xs font-bold text-white">K</span>
-            </div>
+            <KaaboMark className="size-7" title="Kaabo — accueil" />
           </Link>
 
           <div className="relative hidden flex-1 md:block md:max-w-md">

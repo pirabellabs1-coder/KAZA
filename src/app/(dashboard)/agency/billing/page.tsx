@@ -46,8 +46,8 @@ import {
 } from "@/lib/queries/subscriptions";
 import { getOwnerPortfolioStats } from "@/lib/queries/owner-properties";
 import { getTeamStats } from "@/lib/queries/agency-team";
-import { createClient } from "@/lib/supabase/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/db/server";
+import type { SupabaseClient } from "@/lib/db/types";
 import { formatFcfa } from "@/lib/utils";
 import { SubscribeButton } from "@/components/subscriptions/subscribe-button";
 import { CancelSubscriptionButton } from "@/components/subscriptions/cancel-subscription-button";
@@ -809,10 +809,10 @@ export default async function AgencyBillingPage() {
           <HelpCircle className="size-4" />
           Une question facturation ?{" "}
           <a
-            href="mailto:immobilierkaza@gmail.com"
+            href="mailto:contact@immo-kaabo.com"
             className="font-medium text-kaza-blue hover:underline"
           >
-            immobilierkaza@gmail.com
+            contact@immo-kaabo.com
           </a>
         </p>
         <Link

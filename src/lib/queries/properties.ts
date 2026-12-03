@@ -1,11 +1,13 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getActiveBoostedPropertyIds } from "@/lib/queries/boosts";
 import { getAllCities, COUNTRIES } from "@/lib/geo/locations";
 import type { Enums } from "@/types/supabase";
+import { canViewListing } from "@/lib/listings/visibility";
+import { cache } from "react";
 
 // =============================================================================
 // Kaabo — Queries propriétés Supabase (server-side)
@@ -37,6 +39,14 @@ export interface PublicProperty {
   panoramaScenes?: Array<{ url: string; label?: string }>;
   /** Annonce mise en avant par un boost actif (sponsorisée). */
   isBoosted: boolean;
+  /** Dernière confirmation de disponibilité par le propriétaire (ISO). */
+  availabilityConfirmedAt?: string | null;
+  /** true si l'adresse affichée est l'adresse complète (accord du propriétaire). */
+  exactAddress?: boolean;
+  /** Date de validation par la modération (null = jamais validée). */
+  approvedAt?: string | null;
+  /** Identifiant du propriétaire (contrôle d'accès à la fiche). */
+  ownerId?: string | null;
   owner: {
     id: string;
     firstName: string;
@@ -47,7 +57,7 @@ export interface PublicProperty {
 }
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 /**
  * Liste les propriétés publiquement visibles (AVAILABLE), avec leur 1ère photo.
@@ -73,12 +83,15 @@ export async function listPublicProperties(
       `
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
+      city, neighborhood, exact_location_public,
       views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
     `,
     )
+    // Règle publique (src/lib/listings/visibility.ts) : disponible ET validée.
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .limit(options.limit ?? 24);
 
@@ -87,7 +100,7 @@ export async function listPublicProperties(
   if (options.minPrice) q = q.gte("price", options.minPrice);
   if (options.maxPrice) q = q.lte("price", options.maxPrice);
   if (options.minBedrooms) q = q.gte("bedrooms", options.minBedrooms);
-  if (options.city) q = q.ilike("address", `%${options.city}%`);
+  if (options.city) q = q.ilike("city", options.city);
 
   // Les annonces boostées (boost actif) remontent en tête. On charge les ids
   // boostés en parallèle de la requête principale.
@@ -117,7 +130,7 @@ export async function listPublicProperties(
       sqm: (p.square_meters as number) ?? 0,
       type: p.property_type as string,
       status: p.status as string,
-      address: p.address as string,
+      address: displayAddress(p, false),
       amenities: (p.amenities as string[]) ?? [],
       viewsCount: (p.views_count as number) ?? 0,
       createdAt: p.created_at as string,
@@ -145,6 +158,24 @@ export async function listPublicProperties(
   return mapped;
 }
 
+/**
+ * Adresse affichable : l'adresse complète pour le propriétaire (ou si celui-ci
+ * a choisi de la rendre publique) ; sinon seulement « Quartier, Ville ».
+ * Les anciennes annonces sans ville structurée gardent leur adresse d'origine.
+ */
+function displayAddress(
+  row: { address?: unknown; city?: unknown; neighborhood?: unknown; exact_location_public?: unknown },
+  fullAllowed: boolean,
+): string {
+  const address = typeof row.address === "string" ? row.address : "";
+  if (fullAllowed || row.exact_location_public === true) return address;
+  const parts = [row.neighborhood, row.city].filter(
+    (x): x is string => typeof x === "string" && x.trim().length > 0,
+  );
+  // Jamais l'adresse saisie sans accord du propriétaire.
+  return parts.length > 0 ? parts.join(", ") : "Adresse communiquée par le propriétaire";
+}
+
 /** Récupère une propriété par id, avec toutes ses photos */
 export async function getPropertyById(
   id: string,
@@ -156,7 +187,8 @@ export async function getPropertyById(
       `
       id, title, description, listing_type, price, bedrooms, bathrooms,
       square_meters, property_type, status, address, amenities,
-      views_count, created_at, panorama_url, panorama_scenes,
+      city, neighborhood, exact_location_public, owner_id, availability_confirmed_at,
+      approved_at, views_count, created_at, panorama_url, panorama_scenes,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, role, is_verified)
     `,
@@ -173,6 +205,13 @@ export async function getPropertyById(
     ?.map((ph) => ph.photo_url) ?? [];
   const ownerRow = Array.isArray(data.owner) ? data.owner[0] : data.owner;
   const boostedIds = await getActiveBoostedPropertyIds();
+  const {
+    data: { user: viewer },
+  } = await supabase.auth.getUser();
+  // Le propriétaire et l'administration voient l'adresse complète.
+  const isOwnerView = Boolean(
+    viewer && (viewer.id === (data.owner_id as string) || viewer.user_metadata?.role === "ADMIN"),
+  );
   return {
     id: data.id as string,
     title: data.title as string,
@@ -184,7 +223,11 @@ export async function getPropertyById(
     sqm: (data.square_meters as number) ?? 0,
     type: data.property_type as string,
     status: data.status as string,
-    address: data.address as string,
+    address: displayAddress(data, isOwnerView),
+    availabilityConfirmedAt: (data.availability_confirmed_at as string | null) ?? null,
+    approvedAt: (data.approved_at as string | null) ?? null,
+    ownerId: (data.owner_id as string | null) ?? null,
+    exactAddress: isOwnerView || data.exact_location_public === true,
     amenities: (data.amenities as string[]) ?? [],
     viewsCount: (data.views_count as number) ?? 0,
     createdAt: data.created_at as string,
@@ -207,6 +250,31 @@ export async function getPropertyById(
   };
 }
 
+/**
+ * Fiche pour la page publique : null si le visiteur n'a pas le droit de la
+ * voir (même réponse qu'une annonce inexistante, rien n'est révélé).
+ */
+export const getViewablePropertyById = cache(async function getViewablePropertyById(
+  id: string,
+): Promise<PublicProperty | null> {
+  const property = await getPropertyById(id);
+  if (!property) return null;
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const allowed = await canViewListing(
+    {
+      id: property.id,
+      status: property.status,
+      approvedAt: property.approvedAt ?? null,
+      ownerId: property.ownerId ?? property.owner?.id ?? null,
+    },
+    user ? { id: user.id } : null,
+  );
+  return allowed ? property : null;
+});
+
 /** Stats plateforme pour la landing publique */
 export async function getPlatformStats(): Promise<{
   totalProperties: number;
@@ -221,7 +289,8 @@ export async function getPlatformStats(): Promise<{
     supabase
       .from("properties")
       .select("id", { count: "exact", head: true })
-      .eq("status", "AVAILABLE"),
+      .eq("status", "AVAILABLE")
+      .not("approved_at", "is", null),
     supabase.from("users").select("id", { count: "exact", head: true }),
   ]);
 

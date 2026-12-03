@@ -9,12 +9,12 @@
 // `/owner/properties`.
 // =============================================================================
 
+import { publicAddress } from "@/lib/queries/property-search";
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { track } from "@/lib/analytics/track";
-import { awardPoints } from "@/lib/points/award";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 import { getActiveSubscription } from "@/lib/queries/subscriptions";
 import { getPlanQuotas } from "@/lib/subscriptions/quotas";
@@ -27,6 +27,9 @@ import {
 } from "@/validators/property";
 
 import type { ActionResult } from "./notifications";
+import { awardListingPointsOnce } from "@/lib/points/award";
+import { resetAvailability } from "@/lib/listings/freshness";
+import { buildPropertyRow, toGeographyPoint } from "@/lib/properties/payload";
 
 // TODO: type manquant - `Database` (src/types/supabase.ts) ne declare pas
 // `Relationships: []` sur chaque table, ce qui fait collapser Insert/Update
@@ -41,17 +44,6 @@ async function getLooseClient(): Promise<SupabaseClient> {
 // Helpers internes
 // ---------------------------------------------------------------------------
 
-/**
- * Convertit lat/lng en WKT POINT EPSG:4326 attendu par PostGIS.
- * Retourne `null` si les coordonnees sont incompletes.
- */
-function toGeographyPoint(
-  lat?: number,
-  lng?: number
-): string | null {
-  if (typeof lat !== "number" || typeof lng !== "number") return null;
-  return `SRID=4326;POINT(${lng} ${lat})`;
-}
 
 /**
  * Verifie que l'utilisateur courant est bien le proprietaire de l'annonce.
@@ -73,7 +65,7 @@ async function assertOwnership(propertyId: string) {
 
   const { data: property, error } = await supabase
     .from("properties")
-    .select("id, owner_id, status")
+    .select("id, owner_id, status, approved_at, availability_confirmed_at")
     .eq("id", propertyId)
     .maybeSingle();
 
@@ -95,6 +87,21 @@ async function assertOwnership(propertyId: string) {
   }
 
   return { ok: true as const, supabase, user, property };
+}
+
+/**
+ * Statut réellement appliqué quand un propriétaire demande une mise en ligne.
+ * Seule une annonce déjà validée (modération, ou auto-approbation à la
+ * création) peut repasser en ligne directement. Les autres — brouillon, en
+ * attente, refusée — partent en modération : le propriétaire ne peut pas
+ * contourner le contrôle en changeant lui-même le statut.
+ */
+function ownerStatusTarget<T extends string>(
+  requested: T,
+  property: { approved_at?: string | null },
+): T | "PENDING_REVIEW" {
+  if (requested === "AVAILABLE" && !property.approved_at) return "PENDING_REVIEW";
+  return requested;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,30 +183,8 @@ export async function createProperty(
     initialStatus = "PENDING_REVIEW";
   }
 
-  const payload = {
-    owner_id: user.id,
-    title: parsed.data.title,
-    description: parsed.data.description,
-    listing_type: parsed.data.listingType,
-    price: parsed.data.price,
-    bedrooms: parsed.data.bedrooms,
-    bathrooms: parsed.data.bathrooms,
-    square_meters: parsed.data.squareMeters,
-    property_type: parsed.data.propertyType,
-    address: parsed.data.address,
-    amenities: parsed.data.amenities,
-    panorama_scenes: parsed.data.panorama360Scenes ?? [],
-    // Compat : 1ʳᵉ scène (ou URL simple) comme panorama principal.
-    panorama_url:
-      parsed.data.panorama360Scenes?.[0]?.url ||
-      parsed.data.panorama360Url ||
-      null,
-    location: toGeographyPoint(
-      parsed.data.locationLatitude,
-      parsed.data.locationLongitude
-    ),
-    status: initialStatus,
-  };
+  // Construction commune au formulaire et à l'import CSV (C5).
+  const payload = buildPropertyRow(user.id, parsed.data, initialStatus);
 
   const { data, error } = await supabase
     .from("properties")
@@ -220,14 +205,12 @@ export async function createProperty(
     metadata: { property_id: data.id },
   });
 
-  // Points Kaabo : annonce publiée (+250).
-  await awardPoints(
-    user.id,
-    "PROPERTY_LISTED",
-    `Annonce publiée — ${parsed.data.title ?? "bien"}`,
-    250,
-    { property_id: data.id },
-  );
+  // Points Kaabo : attribués à la première validation (ici en cas
+  // d'auto-approbation, sinon par approveProperty), jamais à une annonce en
+  // attente — sinon créer puis supprimer des annonces fabriquerait des points.
+  if (initialStatus === "AVAILABLE") {
+    await awardListingPointsOnce(user.id, data.id, parsed.data.title ?? "bien");
+  }
 
   // Webhook : notifie les endpoints abonnés (best-effort, non bloquant).
   await dispatchWebhookEvent("property.created", {
@@ -236,7 +219,9 @@ export async function createProperty(
     price: parsed.data.price,
     listingType: parsed.data.listingType,
     propertyType: parsed.data.propertyType,
-    address: parsed.data.address,
+    // Adresse publique (quartier, ville) sauf accord du propriétaire : les
+    // partenaires abonnés ne reçoivent pas plus que ce que le site affiche.
+    address: publicAddress(data as unknown as Parameters<typeof publicAddress>[0], { strict: true }),
   });
 
   revalidatePath("/owner/properties");
@@ -288,7 +273,12 @@ export async function updateProperty(
       rest.locationLatitude,
       rest.locationLongitude
     );
+    update.location_accuracy = update.location ? (rest.locationAccuracy ?? "PIN") : null;
   }
+  if (rest.countryCode !== undefined) update.country_code = rest.countryCode.toUpperCase();
+  if (rest.city !== undefined) update.city = rest.city || null;
+  if (rest.neighborhood !== undefined) update.neighborhood = rest.neighborhood || null;
+  if (rest.exactLocationPublic !== undefined) update.exact_location_public = rest.exactLocationPublic;
 
   const { data, error } = await supabase
     .from("properties")
@@ -347,7 +337,7 @@ export async function publishProperty(id: string): Promise<ActionResult<Property
   const { supabase } = check;
   const { data, error } = await supabase
     .from("properties")
-    .update({ status: "AVAILABLE" })
+    .update({ status: ownerStatusTarget("AVAILABLE", check.property) })
     .eq("id", id)
     .select()
     .single();
@@ -362,6 +352,53 @@ export async function publishProperty(id: string): Promise<ActionResult<Property
   revalidatePath("/owner/properties");
   revalidatePath("/properties");
   return { success: true, data: data as unknown as Property };
+}
+
+/**
+ * Le propriétaire confirme que son logement est toujours disponible. Remet le
+ * compteur de fraîcheur à zéro (voir src/lib/listings/freshness.ts).
+ */
+export async function confirmListingAvailability(id: string): Promise<ActionResult> {
+  const check = await assertOwnership(id);
+  if (!check.ok) return check.result;
+  if (check.property.status !== "AVAILABLE") {
+    return { success: false, error: "Seule une annonce en ligne peut être confirmée." };
+  }
+  try {
+    // Date remise à zéro + historique (C3), revérifiés dans la requête :
+    // annonce de ce propriétaire, toujours en ligne.
+    const applied = await resetAvailability(id, "CONFIRMED", check.user.id, "owner", {
+      ownerId: check.user.id,
+      requireStatus: "AVAILABLE",
+    });
+    if (!applied) return { success: false, error: "Seule une annonce en ligne peut être confirmée." };
+  } catch (err) {
+    console.error("[properties] confirmation:", err instanceof Error ? err.message : err);
+    return { success: false, error: "Impossible d'enregistrer la confirmation." };
+  }
+
+  revalidatePath("/owner/properties");
+  revalidatePath(`/properties/${id}`);
+  return { success: true };
+}
+
+/**
+ * Remise en ligne par le propriétaire (menu ou formulaire) : vaut confirmation
+ * réelle, journalisée REACTIVATED (C3). Seulement si l'annonce repasse
+ * effectivement en ligne (pas pour une remise en modération).
+ */
+async function recordReactivation(
+  propertyId: string,
+  ownerId: string,
+  previousStatus: string,
+  appliedStatus: string | undefined,
+): Promise<void> {
+  if (appliedStatus !== "AVAILABLE" || previousStatus === "AVAILABLE") return;
+  try {
+    await resetAvailability(propertyId, "REACTIVATED", ownerId, "owner", { ownerId, requireStatus: "AVAILABLE" });
+  } catch (err) {
+    console.error("[properties] réactivation:", err instanceof Error ? err.message : err);
+  }
 }
 
 /** Retire une annonce de la recherche publique (statut -> UNAVAILABLE). */
@@ -474,7 +511,7 @@ export async function updatePropertyFull(
     update.square_meters = input.squareMeters;
   if (input.address !== undefined) update.address = input.address.trim();
   if (input.amenities !== undefined) update.amenities = input.amenities;
-  if (input.status !== undefined) update.status = input.status;
+  if (input.status !== undefined) update.status = ownerStatusTarget(input.status, check.property);
 
   if (Object.keys(update).length === 0) {
     return { success: false, error: "Aucune modification à enregistrer." };
@@ -494,6 +531,9 @@ export async function updatePropertyFull(
       error: error?.message ?? "Impossible de mettre à jour l'annonce.",
     };
   }
+
+  // Remise en ligne depuis le formulaire = confirmation réelle (C3).
+  await recordReactivation(input.id, check.user.id, check.property.status, (data as { status?: string }).status);
 
   revalidatePath("/owner/properties");
   revalidatePath(`/owner/properties/${input.id}`);
@@ -525,7 +565,9 @@ export async function setPropertyStatus(
   const { supabase } = check;
   const { data, error } = await supabase
     .from("properties")
-    .update({ status })
+    // La date de confirmation est remise à zéro juste après, avec son
+    // événement d'historique (recordReactivation).
+    .update({ status: ownerStatusTarget(status, check.property) })
     .eq("id", propertyId)
     .eq("owner_id", check.user.id)
     .select()
@@ -537,6 +579,9 @@ export async function setPropertyStatus(
       error: error?.message ?? "Impossible de changer le statut.",
     };
   }
+
+  // Remise en ligne par le propriétaire = confirmation réelle, journalisée (C3).
+  await recordReactivation(propertyId, check.user.id, check.property.status, (data as { status?: string }).status);
 
   revalidatePath("/owner/properties");
   revalidatePath(`/owner/properties/${propertyId}`);

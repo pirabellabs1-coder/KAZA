@@ -84,16 +84,16 @@ const searchFaq: FaqItem[] = [
     a: "Oui, créez autant d'alertes que vous voulez. Vous recevez une notification dès qu'un nouveau bien correspond à vos critères.",
   },
   {
-    q: "Comment fonctionnent les annonces vérifiées ?",
-    a: "Chaque annonce est contrôlée par notre équipe : authenticité des photos, cohérence du prix, identité du propriétaire. Les annonces vérifiées portent un badge bleu.",
+    q: "Comment les annonces sont-elles contrôlées ?",
+    a: "Chaque annonce est relue par notre équipe avant sa mise en ligne. Le badge « vérifié » signale un propriétaire dont la pièce d'identité a été contrôlée par Kaabo. La fiche indique aussi la date à laquelle le propriétaire a confirmé que le logement est toujours disponible.",
   },
   {
     q: "Puis-je sauvegarder des biens en favoris ?",
     a: "Oui, cliquez sur l'icône cœur de n'importe quelle annonce. Vous retrouvez vos favoris dans votre tableau de bord.",
   },
   {
-    q: "Comment fonctionnent les recommandations personnalisées ?",
-    a: "Notre algorithme apprend de vos préférences (favoris, recherches, profil) pour suggérer les biens les plus pertinents.",
+    q: "Kaabo propose-t-il des recommandations personnalisées ?",
+    a: "Pas encore. Vous pouvez enregistrer une recherche et mettre des biens en favoris pour les retrouver dans votre tableau de bord.",
   },
   {
     q: "Puis-je signaler une annonce frauduleuse ?",
@@ -130,32 +130,28 @@ const visitFaq: FaqItem[] = [
 
 const paymentFaq: FaqItem[] = [
   {
-    q: "Quels modes de paiement acceptez-vous ?",
-    a: "Kaabo Pay, Kaabo Wallet, cartes Visa et Mastercard. Toutes les transactions sont chiffrées de bout en bout et conformes aux standards PCI-DSS.",
+    q: "Peut-on payer en ligne sur Kaabo aujourd'hui ?",
+    a: "Pas encore. Kaabo est en version bêta : aucun paiement en ligne n'est activé et Kaabo n'encaisse aucune somme. Le loyer et la caution se règlent directement entre le locataire et le propriétaire, après la visite et la signature du contrat.",
   },
   {
-    q: "Qu'est-ce que l'escrow Kaabo ?",
-    a: "L'escrow est un compte séquestre sécurisé : vos fonds (caution, premier loyer) sont bloqués chez Kaabo, puis libérés au propriétaire uniquement après la remise effective des clés.",
+    q: "Quels moyens de paiement sont prévus ?",
+    a: "Le paiement par Mobile Money est en préparation pour les services Kaabo (abonnements, mise en avant d'annonces). Son activation sera annoncée sur le site.",
   },
   {
-    q: "Les paiements sont-ils sécurisés ?",
-    a: "Oui. Nous utilisons Kaabo Pay (PCI-DSS niveau 1) et Kaabo Wallet comme fallback. Vos données bancaires ne transitent jamais par nos serveurs.",
+    q: "Qu'est-ce que le séquestre, et est-il disponible ?",
+    a: "Le séquestre consiste à bloquer la caution et le premier loyer chez un tiers de confiance jusqu'à la remise des clés. Payés sur Kaabo, ils sont conservés chez notre prestataire de paiement agréé FeexPay, puis versés au propriétaire une fois les clés remises.",
   },
   {
-    q: "Puis-je payer mon loyer en plusieurs fois ?",
-    a: "Oui, sous réserve d'accord du propriétaire. Notre système permet de fractionner sur 2 à 4 échéances dans le mois, sans frais.",
+    q: "Comment éviter une arnaque au paiement ?",
+    a: "Ne versez jamais d'argent avant d'avoir visité le logement et rencontré le propriétaire. Méfiez-vous d'une demande d'acompte « pour réserver » à distance. Signalez toute annonce suspecte avec le bouton « Signaler ».",
   },
   {
-    q: "Comment obtenir un reçu de paiement ?",
-    a: "Un reçu PDF est généré automatiquement après chaque transaction et envoyé par email. Vous retrouvez l'historique complet dans votre dashboard.",
+    q: "Y a-t-il des frais pour utiliser Kaabo ?",
+    a: "L'inscription, la recherche et la publication d'une annonce sont gratuites. Les offres payantes sont décrites sur la page Tarifs ; rien n'est facturé tant que le paiement en ligne n'est pas activé.",
   },
   {
-    q: "Que faire en cas de problème de paiement ?",
-    a: "Contactez notre support via le chat ou par email à immobilierkaza@gmail.com. Nous traitons les incidents en priorité, généralement sous 2 heures ouvrées.",
-  },
-  {
-    q: "Y a-t-il des frais sur les paiements ?",
-    a: "Aucun frais pour le locataire. Les propriétaires ne paient que la commission Kaabo (5 % Starter ou 3 % Pro) sur les loyers effectivement perçus.",
+    q: "Que faire en cas de problème ?",
+    a: "Écrivez-nous à contact@immo-kaabo.com ou depuis la page Contact, en indiquant l'annonce concernée.",
   },
 ];
 
@@ -178,7 +174,7 @@ const contractFaq: FaqItem[] = [
   },
   {
     q: "Le garant est-il obligatoire ?",
-    a: "Cela dépend du propriétaire. Pour les étudiants, un garant est généralement requis. Kaabo propose aussi sa garantie locative en option.",
+    a: "Cela dépend du propriétaire. Pour les étudiants, un garant est souvent demandé. Kaabo ne propose pas de garantie locative pour l'instant.",
   },
   {
     q: "Comment renouveler mon bail ?",
@@ -197,7 +193,7 @@ const securityFaq: FaqItem[] = [
   },
   {
     q: "Que faire en cas de litige ?",
-    a: "Notre équipe médiation intervient sous 48h. Tant que le litige n'est pas tranché, les fonds en escrow restent bloqués.",
+    a: "Écrivez-nous depuis la page Contact en décrivant la situation. Notre équipe peut vous aider à dialoguer avec l'autre partie ; elle ne remplace ni un avocat ni un tribunal.",
   },
   {
     q: "Puis-je signaler un utilisateur suspect ?",
@@ -224,7 +220,7 @@ const studentFaq: FaqItem[] = [
   },
   {
     q: "Comment partager les frais avec mes colocataires ?",
-    a: "Notre outil de répartition automatique divise loyer, eau, électricité et internet. Chacun paie sa part directement, sans avance.",
+    a: "L'outil de dépenses partagées permet de noter les frais communs (loyer, eau, électricité, internet) et de voir la part de chacun. Le règlement en ligne de ces parts n'est pas encore activé.",
   },
   {
     q: "Puis-je trouver des colocataires sans logement ?",
@@ -247,7 +243,7 @@ const ownerFaq: FaqItem[] = [
   },
   {
     q: "Combien Kaabo prélève sur mes loyers ?",
-    a: "5 % sur le plan Starter (gratuit) et 3 % sur le plan Pro (15 000 FCFA/mois). Commission uniquement quand un loyer est perçu.",
+    a: "Aujourd'hui, rien : Kaabo n'encaisse pas les loyers. Les offres et commissions prévues figurent sur la page Tarifs et ne s'appliqueront qu'une fois le paiement en ligne activé.",
   },
   {
     q: "Comment vérifier l'identité d'un candidat ?",
@@ -255,7 +251,7 @@ const ownerFaq: FaqItem[] = [
   },
   {
     q: "Quand vais-je recevoir mes loyers ?",
-    a: "Les loyers sont versés sous 48h ouvrées suivant le paiement, après déduction de la commission Kaabo.",
+    a: "Tant que le paiement en ligne n'est pas activé, le loyer vous est versé directement par votre locataire, selon votre contrat.",
   },
   {
     q: "Puis-je gérer plusieurs biens ?",
@@ -263,7 +259,7 @@ const ownerFaq: FaqItem[] = [
   },
   {
     q: "Que faire si mon locataire ne paie pas ?",
-    a: "Kaabo déclenche automatiquement des relances par SMS, email et WhatsApp. Notre équipe peut accompagner la médiation.",
+    a: "Kaabo n'encaisse pas les loyers et n'envoie pas de relances automatiques pour l'instant. Contactez votre locataire par la messagerie, puis notre équipe si vous souhaitez un accompagnement.",
   },
 ];
 
@@ -308,7 +304,7 @@ const CATEGORIES: Category[] = [
   {
     id: "paiement",
     title: "Paiements & loyers",
-    description: "Kaabo Pay, Kaabo Wallet, escrow, factures, reçus.",
+    description: "Ce qui est disponible aujourd'hui, et ce qui ne l'est pas encore.",
     icon: CreditCard,
     color: "from-rose-100 to-rose-50",
     iconColor: "text-rose-700",
@@ -364,9 +360,9 @@ const CONTACT_OPTIONS = [
   {
     icon: Mail,
     title: "Support par email",
-    description: "Réponse garantie sous 4 heures ouvrées.",
-    cta: "immobilierkaza@gmail.com",
-    href: "mailto:immobilierkaza@gmail.com",
+    description: "Nous répondons dès que possible, les jours ouvrés.",
+    cta: "contact@immo-kaabo.com",
+    href: "mailto:contact@immo-kaabo.com",
     accent: "bg-kaza-green/10 text-kaza-green",
   },
   {

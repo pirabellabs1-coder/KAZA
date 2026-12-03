@@ -64,10 +64,10 @@ export default function CguPage() {
             </strong>{" "}
             Édité par PIRABEL LABS SARL. Contact juridique :{" "}
             <a
-              href="mailto:immobilierkaza@gmail.com"
+              href="mailto:contact@immo-kaabo.com"
               className="font-medium text-kaza-blue hover:underline"
             >
-              immobilierkaza@gmail.com
+              contact@immo-kaabo.com
             </a>
             .
           </p>
@@ -83,7 +83,7 @@ export default function CguPage() {
               les «&nbsp;CGU&nbsp;») ont pour objet de définir les modalités
               d&apos;accès et d&apos;utilisation de la plateforme Kaabo,
               accessible à l&apos;adresse{" "}
-              <span className="font-medium">https://kaza.africa</span> et sur
+              <span className="font-medium">https://immo-kaabo.com</span> et sur
               son application mobile associée, éditée et exploitée par{" "}
               <strong>PIRABEL LABS SARL</strong> (ci-après «&nbsp;Kaabo&nbsp;»
               ou «&nbsp;l&apos;Éditeur&nbsp;»).

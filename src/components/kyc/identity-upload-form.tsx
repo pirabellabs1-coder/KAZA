@@ -13,7 +13,7 @@
 
 import { VerificationWizard } from "@/app/(dashboard)/verify-identity/verification-wizard";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 export async function IdentityUploadForm() {
   const displayUser = await getCurrentDisplayUser();

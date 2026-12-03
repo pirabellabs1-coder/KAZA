@@ -73,8 +73,7 @@ export default async function PropertyDetailPage({
   }
 
   // Sécurité : seul le propriétaire du bien accède à ce tableau de bord privé.
-  const ownerId = (property as { owner?: { id?: string } }).owner?.id;
-  if (ownerId && (!user || ownerId !== user.id)) {
+  if (!user || property.ownerId !== user.id) {
     notFound();
   }
 

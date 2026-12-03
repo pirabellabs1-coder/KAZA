@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { listUserInvoices, type UserInvoice } from "@/lib/queries/subscriptions";
 
 import { SettingsHeader } from "../settings-form";

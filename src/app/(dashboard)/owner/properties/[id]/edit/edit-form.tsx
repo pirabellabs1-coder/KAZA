@@ -69,11 +69,14 @@ const STATUS_LABELS: Record<OwnerPropertyStatus, string> = {
   ARCHIVED: "Archivé",
 };
 
+// Libellés de l'assistant de création (Lot 2, C1) : la recherche les reconnaît,
+// ainsi que leurs anciens synonymes (« WiFi », « Gardien »). Un ancien libellé
+// déjà enregistré reste affiché (et décochable) : aucune donnée n'est réécrite.
 const AMENITIES_OPTIONS = [
-  "WiFi",
+  "Internet",
   "Climatisation",
   "Parking",
-  "Gardien",
+  "Sécurité 24/7",
   "Eau courante",
   "Électricité 24/7",
   "Groupe électrogène",
@@ -348,7 +351,10 @@ export function EditPropertyForm({
             Cochez les équipements présents dans le bien.
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {AMENITIES_OPTIONS.map((amenity) => {
+            {[
+              ...AMENITIES_OPTIONS,
+              ...initialValues.amenities.filter((a) => !AMENITIES_OPTIONS.includes(a)),
+            ].map((amenity) => {
               const checked = values.amenities.includes(amenity);
               return (
                 <label

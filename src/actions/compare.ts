@@ -1,17 +1,18 @@
 "use server";
 
+import { containsPattern } from "@/lib/db/filter-value";
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Recherche de biens pour le comparateur (données réelles)
 // =============================================================================
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 export interface CompareItem {
   id: string;
@@ -40,18 +41,6 @@ function has(list: string[], re: RegExp): boolean {
 }
 
 /** Découpe une adresse libre en quartier (1er segment) et ville (dernier utile). */
-function splitAddress(address: string): { neighborhood: string; city: string } {
-  const parts = address
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (parts.length === 0) return { neighborhood: "", city: "" };
-  const neighborhood = parts[0]!;
-  // Ville : avant-dernier segment si le dernier est un pays, sinon le dernier.
-  const city =
-    parts.length >= 3 ? parts[parts.length - 2]! : parts[parts.length - 1]!;
-  return { neighborhood, city };
-}
 
 export async function searchComparableProperties(
   query: string,
@@ -63,17 +52,20 @@ export async function searchComparableProperties(
     .from("properties")
     .select(
       `id, title, price, property_type, bedrooms, bathrooms, square_meters,
-       address, amenities,
+       city, neighborhood, amenities,
        photos:property_photos(photo_url, display_order),
        owner:users!owner_id(is_verified)`,
     )
     .eq("status", "AVAILABLE")
+    .not("approved_at", "is", null)
     .order("created_at", { ascending: false })
     .limit(24);
 
   const term = (query ?? "").trim();
   if (term) {
-    q = q.or(`title.ilike.%${term}%,address.ilike.%${term}%`);
+    const v = containsPattern(term);
+    // Jamais l'adresse saisie : elle n'est pas publique.
+    q = q.or(`title.ilike.${v},city.ilike.${v},neighborhood.ilike.${v}`);
   }
 
   const { data, error } = await q;
@@ -96,9 +88,8 @@ export async function searchComparableProperties(
         String(a).toLowerCase(),
       );
       const owner = Array.isArray(p.owner) ? p.owner[0] : p.owner;
-      const { neighborhood, city } = splitAddress(
-        (p.address as string | null) ?? "",
-      );
+      const neighborhood = (p.neighborhood as string | null) ?? "";
+      const city = (p.city as string | null) ?? "";
       return {
         id: p.id as string,
         title: p.title as string,

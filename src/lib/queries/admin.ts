@@ -1,7 +1,9 @@
+import { containsPattern } from "@/lib/db/filter-value";
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
+import { getPlatformRevenue } from "@/lib/queries/admin-finance";
 
 // =============================================================================
 // Kaabo — Queries Admin (server-side)
@@ -10,7 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // =============================================================================
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -65,6 +67,8 @@ export interface AdminPropertyRow {
   createdAt: string;
   updatedAt: string;
   primaryPhotoUrl: string;
+  /** Fraîcheur (C3) : dernière confirmation de disponibilité (null si inconnue). */
+  availabilityConfirmedAt?: string | null;
   owner: {
     id: string;
     firstName: string;
@@ -81,7 +85,11 @@ export interface AdminStats {
   totalProperties: number;
   propertiesByStatus: Record<AdminPropertyStatus, number>;
   activeRentals: number;
-  totalRevenue30d: number;
+  /**
+   * Revenu plateforme 30j (commissions + abonnements + boosts, hors recharges).
+   * `null` = non calculable (source illisible) : afficher « — ».
+   */
+  totalRevenue30d: number | null;
   totalVisits30d: number;
   pendingVerifications: number;
 }
@@ -169,7 +177,7 @@ export async function listAllUsers(
   if (filters.search && filters.search.trim()) {
     const s = filters.search.trim();
     q = q.or(
-      `first_name.ilike.%${s}%,last_name.ilike.%${s}%,email.ilike.%${s}%`,
+      `first_name.ilike.${containsPattern(s)},last_name.ilike.${containsPattern(s)},email.ilike.${containsPattern(s)}`,
     );
   }
 
@@ -260,7 +268,7 @@ export async function listAllProperties(
       `
       id, title, description, price, bedrooms, bathrooms,
       square_meters, address, status, property_type,
-      views_count, created_at, updated_at,
+      views_count, created_at, updated_at, availability_confirmed_at,
       photos:property_photos(photo_url, display_order),
       owner:users!owner_id(id, first_name, last_name, email, role, is_verified)
     `,
@@ -273,7 +281,7 @@ export async function listAllProperties(
   }
   if (filters.search && filters.search.trim()) {
     const s = filters.search.trim();
-    q = q.or(`title.ilike.%${s}%,address.ilike.%${s}%`);
+    q = q.or(`title.ilike.${containsPattern(s)},address.ilike.${containsPattern(s)}`);
   }
 
   const { data, error } = await q;
@@ -305,6 +313,7 @@ export async function listAllProperties(
       createdAt: p.created_at as string,
       updatedAt: p.updated_at as string,
       primaryPhotoUrl: photos[0] ?? DEFAULT_PHOTO,
+      availabilityConfirmedAt: (p.availability_confirmed_at as string | null | undefined) ?? null,
       owner: ownerRow
         ? {
             id: ownerRow.id as string,
@@ -374,6 +383,7 @@ export async function listPropertiesToReview(
       createdAt: p.created_at as string,
       updatedAt: p.updated_at as string,
       primaryPhotoUrl: photos[0] ?? DEFAULT_PHOTO,
+      availabilityConfirmedAt: (p.availability_confirmed_at as string | null | undefined) ?? null,
       owner: ownerRow
         ? {
             id: ownerRow.id as string,
@@ -417,7 +427,7 @@ export async function getAdminStats(): Promise<AdminStats> {
     activeRentalsRes,
     pendingVerifRes,
     visits30dRes,
-    payments30dRes,
+    totalRevenue30d,
   ] = await Promise.all([
     supabase.from("users").select("id", { count: "exact", head: true }),
     supabase
@@ -473,19 +483,10 @@ export async function getAdminStats(): Promise<AdminStats> {
       .from("visit_requests")
       .select("id", { count: "exact", head: true })
       .gte("created_at", since),
-    // Pour la somme des paiements complétés sur 30j on a besoin des amounts.
-    supabase
-      .from("payments")
-      .select("amount")
-      .eq("status", "COMPLETED")
-      .gte("created_at", since),
+    // Revenu plateforme 30j (commissions + abonnements + boosts) — les
+    // recharges de portefeuille et les loyers en séquestre n'en font pas partie.
+    getPlatformRevenue(30),
   ]);
-
-  const totalRevenue30d =
-    payments30dRes.data?.reduce(
-      (sum, row) => sum + Number((row as { amount: number }).amount ?? 0),
-      0,
-    ) ?? 0;
 
   return {
     totalUsers: totalUsersRes.count ?? 0,

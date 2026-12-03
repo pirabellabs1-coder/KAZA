@@ -13,16 +13,18 @@ import { Bell, BookmarkPlus, Check, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-helper";
-import { saveSearch, type SearchCriteria } from "@/actions/saved-searches";
+import { saveSearch } from "@/actions/saved-searches";
+import type { SearchQuery } from "@/lib/search/params";
 
 interface SearchSaveActionsProps {
-  criteria: SearchCriteria;
+  /** Critères courants, forme canonique de l'URL (relus côté serveur). */
+  query: SearchQuery;
   /** Rend uniquement le bouton "Créer une alerte" (CTA en bas de page). */
   alertOnly?: boolean;
 }
 
 export function SearchSaveActions({
-  criteria,
+  query,
   alertOnly = false,
 }: SearchSaveActionsProps) {
   const router = useRouter();
@@ -34,12 +36,12 @@ export function SearchSaveActions({
   function run(isAlert: boolean) {
     setMode(isAlert ? "alert" : "save");
     startTransition(async () => {
-      const res = await saveSearch(criteria, isAlert);
+      const res = await saveSearch(query, isAlert);
       if (res.success) {
         if (isAlert) {
           setAlertDone(true);
           toast.success(
-            "Alerte créée — vous serez notifié des nouveaux biens correspondants.",
+            "Alerte créée : vous recevrez un récapitulatif quotidien des nouvelles annonces correspondantes.",
           );
         } else {
           setSavedDone(true);
@@ -49,11 +51,13 @@ export function SearchSaveActions({
         const needLogin = /connect/i.test(res.error);
         toast.error(res.error);
         if (needLogin) {
-          const params = new URLSearchParams(
-            criteria as Record<string, string>,
-          ).toString();
+          const sp = new URLSearchParams();
+          for (const [k, v] of Object.entries(query)) {
+            if (Array.isArray(v)) v.forEach((x) => sp.append(k, x));
+            else if (v) sp.set(k, v);
+          }
           router.push(
-            `/login?redirect=${encodeURIComponent(`/search?${params}`)}`,
+            `/login?redirect=${encodeURIComponent(`/search?${sp.toString()}`)}`,
           );
         }
       }

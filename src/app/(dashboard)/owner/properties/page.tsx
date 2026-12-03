@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  FileUp,
   Plus,
   Eye,
   Pencil,
@@ -30,6 +31,7 @@ import {
   type OwnerProperty,
 } from "@/lib/queries/owner-properties";
 import { PropertyCardActions } from "./property-card-actions";
+import { FreshnessNotice } from "./freshness-notice";
 
 export const metadata: Metadata = {
   title: "Mes Propriétés — Kaabo",
@@ -37,7 +39,7 @@ export const metadata: Metadata = {
 };
 
 const DEFAULT_PHOTO =
-  "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80";
+  "/images/annonce-sans-photo.svg";
 
 const TYPE_LABELS: Record<string, string> = {
   APARTMENT: "Appartement",
@@ -52,9 +54,11 @@ const STATUS_LABELS: Record<string, string> = {
   AVAILABLE: "Disponible",
   RENTED: "Loué",
   DRAFT: "Brouillon",
-  RESERVED: "Réservé",
-  OFF_MARKET: "Hors marché",
+  PENDING_REVIEW: "En attente de validation",
+  UNAVAILABLE: "Hors marché",
   ARCHIVED: "Archivé",
+  RESERVED: "Réservé",
+  SOLD: "Vendu",
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -110,6 +114,13 @@ export default async function OwnerPropertiesPage() {
             <Link href="/owner/properties/new">
               <Plus className="mr-2 size-4" />
               Ajouter une propriété
+            </Link>
+          </Button>
+          {/* C5 : import CSV (propriétaires et agences). */}
+          <Button asChild variant="outline">
+            <Link href="/owner/properties/import">
+              <FileUp className="mr-2 size-4" />
+              Importer (CSV)
             </Link>
           </Button>
         </div>
@@ -309,6 +320,17 @@ function PropertyCard({ property }: { property: OwnerProperty }) {
             {property.viewsCount.toLocaleString("fr-FR")} vues
           </div>
         </div>
+
+        {/* Fraîcheur (C3) : visible seulement ici, jamais en public. */}
+        <FreshnessNotice
+          propertyId={property.id}
+          status={property.status}
+          confirmedAt={property.availabilityConfirmedAt}
+          awaitingConfirmation={property.awaitingConfirmation}
+          expiredForFreshness={property.expiredForFreshness}
+          staleAt={property.staleAt}
+          expireAt={property.expireAt}
+        />
 
         {/* Actions */}
         <div className="flex gap-2 pt-1">

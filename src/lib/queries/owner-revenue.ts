@@ -5,9 +5,9 @@ import "server-only";
 // (12 mois glissants), branchée sur payments + rentals + properties réels.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 export interface MonthlyRevenuePoint {
   month: string;

@@ -51,11 +51,12 @@ export function NotificationBell({
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<BellNotification[]>([]);
   const [unread, setUnread] = useState(initialUnread);
-  const [loading, setLoading] = useState(false);
+  // `true` d'emblée : le chargement initial démarre au montage.
+  const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<BellNotification | null>(null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  // Récupère les notifications ; les setState n'interviennent qu'après l'await.
+  const fetchNotifications = useCallback(async () => {
     try {
       const res = await getMyNotificationsForBell(8);
       setItems(res.notifications);
@@ -65,17 +66,23 @@ export function NotificationBell({
     }
   }, []);
 
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    await fetchNotifications();
+  }, [fetchNotifications]);
+
   // Charge au montage + toutes les 60s pour garder le badge à jour.
   useEffect(() => {
-    void refresh();
+    void fetchNotifications();
     const id = setInterval(() => void refresh(), 60_000);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [fetchNotifications, refresh]);
 
-  // Recharge quand on ouvre le menu.
-  useEffect(() => {
-    if (open) void refresh();
-  }, [open, refresh]);
+  // Recharge quand on ouvre le menu (dans le handler, pas dans un effet).
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) void refresh();
+  };
 
   async function handleClick(n: BellNotification) {
     if (!n.isRead) {
@@ -102,7 +109,7 @@ export function NotificationBell({
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"

@@ -1,10 +1,10 @@
 import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { parseWebhook, verifyWebhook, getPaymentStatus } from "@/lib/payments";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import {
   applyPaymentStatus,
   FINAL_STATUSES,
@@ -25,19 +25,28 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const signature =
-    req.headers.get("x-webhook-signature") ??
-    req.headers.get("x-feexpay-signature") ??
-    undefined;
   const rawBody = await req.text();
+  const deliveryId = req.headers.get("x-feexpay-delivery-id");
 
-  // 1) Verification de signature (no-op si aucun secret configure).
-  if (!verifyWebhook(rawBody, signature)) {
-    console.warn("[webhook:feexpay] signature invalide");
+  if (
+    !verifyWebhook(rawBody, {
+      signature: req.headers.get("x-feexpay-signature"),
+      timestamp: req.headers.get("x-feexpay-timestamp"),
+      deliveryId,
+    })
+  ) {
+    // On journalise seulement la présence des en-têtes, jamais leur valeur.
+    console.warn(
+      "[webhook:feexpay] signature invalide",
+      JSON.stringify({
+        signature: req.headers.has("x-feexpay-signature"),
+        timestamp: req.headers.has("x-feexpay-timestamp"),
+        deliveryId: Boolean(deliveryId),
+      }),
+    );
     return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
   }
 
-  // 2) Parsing.
   let parsedBody: unknown;
   try {
     parsedBody = JSON.parse(rawBody);
@@ -77,16 +86,27 @@ export async function POST(req: NextRequest) {
 
   // 5) Re-verification AUTORITAIRE via l'API statut (on ne fait pas confiance
   //    au payload du webhook).
-  let authoritativeStatus = event.status;
+  // Le statut appliqué vient TOUJOURS d'une vérification auprès du
+  // prestataire, jamais du seul contenu de la notification reçue. Si la
+  // vérification échoue, on ne change rien et on demande un nouvel essai.
+  let authoritativeStatus;
   try {
     const verified = await getPaymentStatus(event.paymentId, "feexpay");
     authoritativeStatus = verified.status;
+    const expected = Number((payment as { amount: number | null }).amount ?? 0);
+    const paid = Number(verified.amount ?? 0);
+    const success = ["succeeded", "held_in_escrow", "released"].includes(verified.status);
+    if (success && expected > 0 && paid > 0 && Math.abs(paid - expected) > 1) {
+      console.error(
+        `[webhook:feexpay] montant inattendu (ref=${event.paymentId}, attendu=${expected}, reçu=${paid}) : paiement non validé`,
+      );
+      return NextResponse.json({ received: true, ignored: "amount_mismatch" });
+    }
   } catch (err) {
     console.error("[webhook:feexpay] re-verification statut echec:", err);
-    // On retombe sur le statut du payload (best-effort) plutot que d'echouer.
+    return NextResponse.json({ error: "Vérification indisponible" }, { status: 503 });
   }
 
-  // 6) Application du statut + fulfillment (idempotent).
   await applyPaymentStatus(
     admin,
     payment as FulfillablePayment,

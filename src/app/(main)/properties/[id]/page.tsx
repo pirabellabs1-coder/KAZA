@@ -15,7 +15,7 @@ import { RatingStars } from "@/components/shared/rating-stars";
 import { PropertyCard } from "@/components/property/property-card";
 import { VirtualTour } from "@/components/property/virtual-tour";
 import { PropertyActions } from "@/components/property/property-actions";
-import { PropertyLocationMap } from "@/components/property/property-location-map";
+import { ListingSurroundings } from "@/components/property/listing-surroundings";
 import { VisitRequestButton } from "@/components/property/visit-request-button";
 import { ApplyButton } from "@/components/property/apply-button";
 import { MakeOfferButton } from "./make-offer-button";
@@ -26,11 +26,12 @@ import { PropertyViewTracker } from "@/components/analytics/page-tracker";
 import { formatPrice, formatDate, getInitials } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import {
-  getPropertyById,
+  getViewablePropertyById,
   listPublicProperties,
 } from "@/lib/queries/properties";
 import { getPropertyReviews } from "@/lib/queries/reviews";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
+import { isAwaitingConfirmation } from "@/lib/listings/freshness";
 
 export async function generateMetadata({
   params,
@@ -38,8 +39,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const property = await getPropertyById(id);
-  if (!property) return { title: "Propriété introuvable" };
+  // Annonce non visible pour ce visiteur : mêmes métadonnées qu'une annonce
+  // inexistante (ni titre, ni description, ni image).
+  const property = await getViewablePropertyById(id);
+  if (!property) notFound();
 
   const canonical = `/properties/${id}`;
   const priceSuffix = property.listingType === "SALE" ? "" : "/mois";
@@ -72,7 +75,7 @@ export default async function PropertyDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const property = await getPropertyById(id);
+  const property = await getViewablePropertyById(id);
 
   if (!property) {
     notFound();
@@ -127,6 +130,16 @@ export default async function PropertyDetailPage({
     "Eau chaude": "🚿",
   };
 
+  // Vidéo du logement (la plus récente) — lecture publique.
+  const { data: videoRow } = await (await createClient())
+    .from("property_videos")
+    .select("video_url")
+    .eq("property_id", property.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const video = videoRow as { video_url: string } | null;
+
   // Statut de vérification dérivé du booléen (le badge attend une string enum).
   const ownerVerificationStatus = owner?.isVerified ? "APPROVED" : "PENDING";
 
@@ -138,7 +151,7 @@ export default async function PropertyDetailPage({
       <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8">
         <VirtualTour
           images={property.photos}
-          videoUrl={undefined}
+          videoUrl={video?.video_url}
           embedUrl={undefined}
           panoramaScenes={
             property.panoramaScenes && property.panoramaScenes.length > 0
@@ -156,14 +169,27 @@ export default async function PropertyDetailPage({
           {/* Left: Property Info */}
           <div>
             {/* Title & Actions */}
-            <div className="flex items-start justify-between">
-              <div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <h1 className="font-heading text-2xl font-bold sm:text-3xl">
                   {property.title}
                 </h1>
-                <div className="mt-2 flex items-center gap-2 text-muted-foreground">
-                  <MapPin className="size-4" />
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
+                  <MapPin className="size-4 shrink-0" />
                   <span>{property.address}</span>
+                  {/* C3 : aucun signal public « à confirmer » — la date n'est montrée que si elle est récente. */}
+                  {property.availabilityConfirmedAt && property.status === "AVAILABLE" &&
+                    !isAwaitingConfirmation(property.availabilityConfirmedAt) && (
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                      Disponibilité confirmée le{" "}
+                      {new Date(property.availabilityConfirmedAt).toLocaleDateString("fr-FR", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "Africa/Porto-Novo",
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
               <PropertyActions
@@ -263,12 +289,19 @@ export default async function PropertyDetailPage({
               </>
             )}
 
-            {/* Emplacement — carte interactive réelle */}
+            {/* Emplacement et environnement */}
             <div>
               <h2 className="mb-4 text-lg font-semibold">
-                Localisation / Emplacement
+                Emplacement et environnement
               </h2>
-              <PropertyLocationMap address={property.address} />
+              <ListingSurroundings propertyId={property.id} address={property.address} />
+              {!property.exactAddress && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Pour protéger les occupants, seul le quartier est affiché.
+                  L&apos;adresse exacte est communiquée par le propriétaire lors
+                  de l&apos;organisation de la visite.
+                </p>
+              )}
             </div>
           </div>
 

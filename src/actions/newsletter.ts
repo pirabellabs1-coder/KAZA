@@ -1,9 +1,10 @@
 "use server";
 
+import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import "server-only";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { sendEmail } from "@/lib/notifications/resend";
 import { buildEmail } from "@/lib/notifications/email-template";
 
@@ -34,6 +35,7 @@ export type NewsletterResult = {
 export async function subscribeNewsletter(
   input: unknown,
 ): Promise<NewsletterResult> {
+  if (!(await rateLimit("newsletter", 5, 600_000))) return { success: false, error: TOO_MANY };
   const parsed = Schema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -94,7 +96,7 @@ export async function subscribeNewsletter(
 
     // Notification interne ----------------------------------------------------
     const adminEmail =
-      process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "immobilierkaza@gmail.com";
+      process.env.NOTIFICATIONS_CONTACT_EMAIL ?? "contact@immo-kaabo.com";
     await sendEmail(
       adminEmail,
       `[Kaabo] ${alreadySubscribed ? "Tentative ré-inscription" : "Nouvel abonné"} newsletter (source: ${finalSource})`,

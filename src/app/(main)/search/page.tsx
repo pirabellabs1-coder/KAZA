@@ -21,9 +21,9 @@ import {
   Globe2,
   Home as HomeIcon,
   LayoutGrid,
+  Map as MapIcon,
   List,
   MapPin,
-  Map as MapIcon,
   Maximize,
   Megaphone,
   ScrollText,
@@ -37,15 +37,30 @@ import {
 
 import {
   COUNTRIES,
-  getCountryByCode,
   getAllCities,
   type Neighborhood,
 } from "@/lib/geo/locations";
 import { formatFcfa } from "@/lib/utils";
+import { type PublicProperty } from "@/lib/queries/properties";
 import {
-  listPublicProperties,
-  type PublicProperty,
-} from "@/lib/queries/properties";
+  searchMapMarkers,
+  searchPublicProperties,
+  type SearchFilters,
+} from "@/lib/queries/property-search";
+import {
+  DEFAULT_RADIUS_KM,
+  SEARCH_RADII_KM,
+  hasSearchCriteria,
+  parseSearchParams,
+  toSearchQuery,
+  type RawSearchParams,
+  type SearchQuery,
+  type SearchSortValue,
+} from "@/lib/search/params";
+import { SEARCH_AMENITIES } from "@/lib/search/amenities";
+import { filtersFromParsed } from "@/lib/search/filters";
+import { ListingsMap } from "@/components/maps/listings-map";
+import { SortSelect } from "@/components/search/sort-select";
 import { getGeoStats } from "@/lib/queries/geo-stats";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -60,27 +75,17 @@ import { SearchSaveActions } from "@/components/property/search-save-actions";
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>;
+  searchParams: Promise<RawSearchParams>;
 }): Promise<Metadata> {
-  const params = await searchParams;
+  const parsed = parseSearchParams(await searchParams);
 
-  const selectedCountry =
-    params.country && params.country !== "all"
-      ? getCountryByCode(params.country)
-      : undefined;
-  const selectedCity = selectedCountry?.cities.find(
-    (c) => c.slug === params.city,
-  );
-  const cityName = selectedCity?.name ?? params.q?.trim();
-  const countryName = selectedCountry?.name;
+  const cityName = parsed.city?.name ?? (parsed.q.trim() || undefined);
+  const countryName = parsed.country?.name;
 
-  const normalizedType = normalizePropertyType(params.type);
-  const typeLabel = normalizedType
-    ? METADATA_TYPE_LABELS[normalizedType]
-    : undefined;
-  const maxPriceNum = params.maxPrice ? Number(params.maxPrice) : undefined;
-  const hasMaxPrice =
-    maxPriceNum !== undefined && Number.isFinite(maxPriceNum) && maxPriceNum > 0;
+  const typeLabel =
+    parsed.types.length === 1 ? METADATA_TYPE_LABELS[parsed.types[0]] : undefined;
+  const maxPriceNum = parsed.maxPrice;
+  const hasMaxPrice = maxPriceNum !== undefined && maxPriceNum > 0;
 
   const noun = typeLabel ?? "Logements";
   const place = cityName
@@ -98,9 +103,9 @@ export async function generateMetadata({
       hasMaxPrice ? ` jusqu'à ${formatFcfa(maxPriceNum!)}` : ""
     }. Filtrez par quartier, prix et équipements sur Kaabo.`;
   } else {
-    title = "Rechercher un logement en Afrique";
+    title = "Rechercher un logement au Bénin";
     description =
-      "Annonces immobilières vérifiées partout en Afrique. Filtres avancés par pays, ville, quartier, prix et équipements.";
+      "Annonces immobilières relues avant publication. Filtres par ville, quartier, prix, surface et équipements, et recherche sur la carte.";
   }
 
   return {
@@ -123,6 +128,7 @@ const METADATA_TYPE_LABELS: Record<string, string> = {
   VILLA: "Villas",
   STUDIO: "Studios",
   ROOM: "Chambres",
+  SHARED_ROOM: "Colocations",
   COMMERCIAL: "Bureaux & commerces",
   LAND: "Terrains",
 };
@@ -131,33 +137,9 @@ const METADATA_TYPE_LABELS: Record<string, string> = {
 // Types & helpers
 // -----------------------------------------------------------------------------
 
-interface SearchParams {
-  q?: string;
-  country?: string;
-  city?: string;
-  neighborhood?: string;
-  type?: string;
-  listingType?: string;
-  minPrice?: string;
-  maxPrice?: string;
-  minSurface?: string;
-  maxSurface?: string;
-  rooms?: string;
-  bedrooms?: string;
-  sort?: string;
-  view?: string;
-  page?: string;
-  perPage?: string;
-  // amenities (csv)
-  amenities?: string;
-  // targets (csv)
-  targets?: string;
-  // characteristics
-  premium?: string;
-  vr360?: string;
-  video?: string;
-  recent?: string;
-}
+// Paramètres lus par `parseSearchParams()` (src/lib/search/params.ts) ; les
+// liens de la page partent de leur forme canonique.
+type SearchParams = SearchQuery;
 
 const PROPERTY_TYPES = [
   { value: "all", label: "Tous types", icon: Building2 },
@@ -166,30 +148,17 @@ const PROPERTY_TYPES = [
   { value: "VILLA", label: "Villa", icon: HomeIcon },
   { value: "STUDIO", label: "Studio", icon: Building2 },
   { value: "ROOM", label: "Chambre", icon: Building2 },
+  { value: "SHARED_ROOM", label: "Colocation", icon: Building2 },
   { value: "COMMERCIAL", label: "Bureau / Commerce", icon: Building2 },
   { value: "LAND", label: "Terrain", icon: MapPin },
 ];
 
-// Mapping helper : tolère les anciennes valeurs FR du mock vers les enums DB.
-const LEGACY_TYPE_MAP: Record<string, string> = {
-  APPARTEMENT: "APARTMENT",
-  MAISON: "HOUSE",
-  BUREAU: "COMMERCIAL",
-  TERRAIN: "LAND",
-};
-
-function normalizePropertyType(value: string | undefined): string | undefined {
-  if (!value || value === "all" || value === "") return undefined;
-  return LEGACY_TYPE_MAP[value] ?? value;
-}
-
-const SORT_OPTIONS = [
+const SORT_OPTIONS: { value: SearchSortValue; label: string }[] = [
   { value: "relevance", label: "Pertinence" },
-  { value: "price_asc", label: "Prix croissant" },
-  { value: "price_desc", label: "Prix décroissant" },
-  { value: "surface_desc", label: "Surface (grand → petit)" },
   { value: "recent", label: "Plus récent" },
-  { value: "rating", label: "Mieux notés" },
+  { value: "price-asc", label: "Prix croissant" },
+  { value: "price-desc", label: "Prix décroissant" },
+  { value: "surface-desc", label: "Surface (grand → petit)" },
 ];
 
 const VIEWS = [
@@ -220,33 +189,8 @@ const POPULAR_FALLBACK_CITIES = [
   "Casablanca",
 ];
 
-const AMENITIES = [
-  { key: "furnished", label: "Meublé" },
-  { key: "ac", label: "Climatisation" },
-  { key: "parking", label: "Parking" },
-  { key: "pool", label: "Piscine" },
-  { key: "garden", label: "Jardin" },
-  { key: "terrace", label: "Terrasse" },
-  { key: "balcony", label: "Balcon" },
-  { key: "elevator", label: "Ascenseur" },
-  { key: "internet", label: "Internet" },
-  { key: "security", label: "Sécurité 24/7" },
-  { key: "pets", label: "Animaux OK" },
-  { key: "smoking", label: "Fumeur OK" },
-];
-
-const TARGETS = [
-  { key: "etudiant", label: "Étudiant" },
-  { key: "famille", label: "Famille" },
-  { key: "pro", label: "Professionnel" },
-  { key: "expat", label: "Expatrié" },
-  { key: "court", label: "Court terme" },
-  { key: "long", label: "Long terme" },
-];
-
 const TRUST_BADGES = [
   { icon: ShieldCheck, label: "Identités vérifiées" },
-  { icon: Wallet, label: "Paiement sécurisé" },
   { icon: Compass, label: "Visites organisées" },
   { icon: ScrollText, label: "Contrats juridiques" },
 ];
@@ -275,30 +219,19 @@ const COUNTRY_COUNTS_FALLBACK: Record<string, number> = {
 
 const CITY_COUNTS_FALLBACK: Record<string, number> = {};
 
-const PRICE_TIER_LABEL: Record<number, string> = {
-  1: "€",
-  2: "€€",
-  3: "€€",
-  4: "€€€",
-  5: "€€€€",
-};
 
-const PRICE_TIER_COLOR: Record<number, string> = {
-  1: "text-emerald-600",
-  2: "text-emerald-600",
-  3: "text-kaza-blue",
-  4: "text-amber-600",
-  5: "text-rose-600",
-};
 
 function buildSearchUrl(
   base: SearchParams,
   patch: Partial<Record<keyof SearchParams, string | undefined>>,
 ): string {
   const sp = new URLSearchParams();
-  const merged = { ...base, ...patch };
+  const merged: Record<string, string | string[] | undefined> = { ...base, ...patch };
+  // Tout changement de filtre ou de tri ramène à la première page.
+  if (!("page" in patch)) delete merged.page;
   Object.entries(merged).forEach(([k, v]) => {
-    if (v !== undefined && v !== "" && v !== null) sp.set(k, String(v));
+    if (Array.isArray(v)) v.filter(Boolean).forEach((item) => sp.append(k, item));
+    else if (v !== undefined && v !== "" && v !== null) sp.set(k, String(v));
   });
   const qs = sp.toString();
   return qs ? `/search?${qs}` : "/search";
@@ -324,35 +257,29 @@ function splitAddress(address: string): { city: string; neighborhood: string } {
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>;
+  searchParams: Promise<RawSearchParams>;
 }) {
-  const params = await searchParams;
-  const country = params.country ?? "all";
-  const citySlug = params.city ?? "";
-  const view = params.view ?? "grid";
-  const sort = params.sort ?? "relevance";
-  const perPage = parseInt(params.perPage ?? "24", 10);
-  const page = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
+  // Seule porte d'entrée des paramètres (formulaires, accueil, anciens liens).
+  const parsed = parseSearchParams(await searchParams);
+  // Liens de la page : forme canonique (les alias `location`, `budget`,
+  // `targets` ne sont jamais recopiés).
+  const params = toSearchQuery(parsed);
+  const country = parsed.country?.code ?? "all";
+  const citySlug = parsed.city?.slug ?? "";
+  const { view, bbox, sort, perPage, page } = parsed;
 
   // Tous les pays africains sont sélectionnables à la recherche.
   const allCountries = [...COUNTRIES].sort((a, b) =>
     a.name.localeCompare(b.name, "fr"),
   );
-  const selectedCountry = country === "all" ? null : getCountryByCode(country);
-  const selectedCity = selectedCountry?.cities.find((c) => c.slug === citySlug);
-
-  // Filtres dérivés des searchParams pour la requête Supabase
-  const normalizedType = normalizePropertyType(params.type);
-  // Transaction : louer (RENT) ou acheter (SALE).
-  const listingTypeFilter =
-    params.listingType === "SALE" || params.listingType === "RENT"
-      ? params.listingType
-      : undefined;
-  const minPriceNum = params.minPrice ? Number(params.minPrice) : undefined;
-  const maxPriceNum = params.maxPrice ? Number(params.maxPrice) : undefined;
-  const bedroomsNum = params.bedrooms ? Number(params.bedrooms) : undefined;
-  // Ville : on utilise le nom de la ville sélectionnée (filtre ilike sur address).
-  const cityNameFilter = selectedCity?.name ?? params.q ?? undefined;
+  const selectedCountry = parsed.country;
+  const selectedCity = parsed.city ?? undefined;
+  const listingTypeFilter = parsed.listingType ?? undefined;
+  const selectedAmenityKeys = parsed.amenities;
+  // Libellé du prix selon le type d'offre (un loyer n'est pas un prix de vente).
+  const priceLabel =
+    listingTypeFilter === "RENT" ? "Loyer mensuel" : listingTypeFilter === "SALE" ? "Prix de vente" : "Prix";
+  const invalidBounds = parsed.invalid.price || parsed.invalid.surface;
 
   // Stats géographiques live (counts par pays/ville + prix moyen)
   const geoStats = await getGeoStats();
@@ -386,26 +313,33 @@ export default async function SearchPage({
   const popularSearches =
     realPopular.length > 0 ? realPopular : POPULAR_FALLBACK_CITIES;
 
-  // Vraie source : Supabase. Tri serveur = created_at DESC (cf. helper).
-  const properties = await listPublicProperties({
-    limit: Math.min(perPage * page, 96),
-    type: normalizedType,
-    minPrice:
-      minPriceNum !== undefined && Number.isFinite(minPriceNum)
-        ? minPriceNum
-        : undefined,
-    maxPrice:
-      maxPriceNum !== undefined && Number.isFinite(maxPriceNum)
-        ? maxPriceNum
-        : undefined,
-    minBedrooms:
-      bedroomsNum !== undefined && Number.isFinite(bedroomsNum)
-        ? bedroomsNum
-        : undefined,
-    city: cityNameFilter,
-    listingType: listingTypeFilter,
-  });
-  const totalResults = properties.length;
+  // Tous les filtres affichés sont appliqués en base ; le total est le nombre
+  // réel d'annonces correspondantes (pas seulement celles de la page).
+  // Mêmes filtres que la tâche d'alertes (src/lib/search/filters.ts).
+  const filters: SearchFilters = { ...filtersFromParsed(parsed), bbox };
+  // Bornes inversées : aucune requête, message dédié.
+  const [result, mapMarkers] = invalidBounds
+    ? [{ ok: true, items: [], total: 0, page, perPage, pageCount: 0 }, []]
+    : await Promise.all([
+        searchPublicProperties({ ...filters, sort, page, perPage }),
+        // Carte : tous les marqueurs des mêmes filtres (pas seulement la page courante).
+        view === "map" ? searchMapMarkers(filters) : Promise.resolve([]),
+      ]);
+  const properties: PublicProperty[] = result.items;
+  const totalResults = result.total;
+  const pageCount = result.pageCount;
+  const hasFilters = hasSearchCriteria(parsed);
+  // Lien qui inverse les bornes incohérentes.
+  const swapBoundsUrl = invalidBounds
+    ? buildSearchUrl(params, {
+        ...(parsed.invalid.price ? { minPrice: params.maxPrice, maxPrice: params.minPrice } : {}),
+        ...(parsed.invalid.surface ? { minSurface: params.maxSurface, maxSurface: params.minSurface } : {}),
+      })
+    : null;
+  // Fenêtre de pagination : première, dernière et deux pages autour de la courante.
+  const pageWindow = Array.from(new Set([1, page - 2, page - 1, page, page + 1, page + 2, pageCount]))
+    .filter((n) => n >= 1 && n <= pageCount)
+    .sort((a, b) => a - b);
 
   return (
     <div className="bg-gray-50">
@@ -462,7 +396,7 @@ export default async function SearchPage({
           <div className="max-w-4xl">
             <Badge className="mb-4 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur">
               <Sparkles className="mr-1.5 size-3.5 text-kaza-green" />
-              Kaabo Search — la plus large couverture en Afrique de l&apos;Ouest
+              Recherche Kaabo — annonces contrôlées avant publication
             </Badge>
             <h1 className="font-heading text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl">
               Trouvez votre prochain{" "}
@@ -475,17 +409,16 @@ export default async function SearchPage({
                 <>
                   <span className="font-bold text-white">
                     {geoStats.total.toLocaleString("fr-FR")} bien
-                    {geoStats.total > 1 ? "s" : ""} vérifié
+                    {geoStats.total > 1 ? "s" : ""} disponible
                     {geoStats.total > 1 ? "s" : ""}
                   </span>{" "}
-                  en Afrique de l&apos;Ouest. Propriétaires de confiance,
-                  paiement sécurisé, contrats juridiques.
+                  au Bénin. Chaque annonce est relue par notre équipe avant
+                  sa mise en ligne.
                 </>
               ) : (
                 <>
-                  La première plateforme immobilière d&apos;Afrique de
-                  l&apos;Ouest. Propriétaires de confiance, paiement sécurisé,
-                  contrats juridiques.
+                  Kaabo démarre au Bénin : les premières annonces arrivent.
+                  Chaque annonce est relue par notre équipe avant sa mise en ligne.
                 </>
               )}
             </p>
@@ -497,7 +430,9 @@ export default async function SearchPage({
             action="/search"
             className="mt-10 rounded-3xl border border-white/15 bg-white/95 p-3 shadow-2xl backdrop-blur-xl"
           >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.1fr_1fr_1fr_auto]">
+            {/* 6 éléments (5 champs + bouton) : 2 colonnes, puis 3 (2 lignes
+                pleines), puis tout sur une ligne quand la largeur le permet. */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.1fr_1.1fr_1fr_1fr_1fr_auto]">
               {/* Pays */}
               <label className="group flex items-center gap-3 rounded-2xl border border-transparent bg-gray-50 px-4 py-3 transition-colors hover:border-kaza-blue/30 hover:bg-white">
                 <Globe2 className="size-5 shrink-0 text-kaza-blue" />
@@ -571,7 +506,7 @@ export default async function SearchPage({
                   </span>
                   <select
                     name="type"
-                    defaultValue={params.type ?? "all"}
+                    defaultValue={parsed.types.length === 1 ? parsed.types[0] : "all"}
                     className="w-full appearance-none bg-transparent text-sm font-medium text-foreground outline-none"
                   >
                     {PROPERTY_TYPES.map((t) => (
@@ -782,9 +717,6 @@ export default async function SearchPage({
                           ? `${CITY_COUNTS[city.slug]!.toLocaleString("fr-FR")} biens`
                           : "Bientôt"}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {(city.population / 1000).toFixed(0)}k hab.
-                      </span>
                     </div>
                     {AVG_PRICE_BY_CITY[city.slug] ? (
                       <div className="text-[11px] text-muted-foreground">
@@ -808,8 +740,8 @@ export default async function SearchPage({
       <section className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr]">
           {/* ====================== FILTRES SIDEBAR ====================== */}
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-3xl border border-gray-200 bg-white shadow-sm">
+          <aside id="filtres" className="hidden scroll-mt-24 target:block lg:block">
+            <div className="rounded-3xl border border-gray-200 bg-white shadow-sm lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
               <form method="GET" action="/search" className="flex flex-col">
                 {/* En-tête filtres */}
                 <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-4">
@@ -829,14 +761,33 @@ export default async function SearchPage({
                   </Link>
                 </div>
 
-                {/* Hidden: garde le contexte */}
-                <input type="hidden" name="country" value={country} />
-                <input type="hidden" name="city" value={citySlug} />
+                {/* Présentation conservée à l'application des filtres. La zone de
+                    carte (bbox) ne l'est pas : un changement de lieu doit repartir
+                    de la nouvelle ville, la carte la recalcule au déplacement. */}
+                {params.sort && <input type="hidden" name="sort" value={params.sort} />}
+                {params.view && <input type="hidden" name="view" value={params.view} />}
+                {params.perPage && <input type="hidden" name="perPage" value={params.perPage} />}
+                {/* « Autour d'un point » est un critère : il reste jusqu'à son retrait. */}
+                {params.near && <input type="hidden" name="near" value={params.near} />}
+                {params.radius && <input type="hidden" name="radius" value={params.radius} />}
 
                 <div className="space-y-5 px-5 py-5">
                   {/* Localisation */}
                   <FilterSection title="Localisation" icon={MapPin}>
                     <div className="space-y-2">
+                      {/* Texte libre : combiné à la ville (ET), visible et modifiable. */}
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                          Mot-clé (quartier, rue, titre)
+                        </span>
+                        <input
+                          type="search"
+                          name="q"
+                          defaultValue={params.q ?? ""}
+                          placeholder="Ex. Haie Vive"
+                          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-kaza-blue focus:outline-none"
+                        />
+                      </label>
                       <label className="block">
                         <span className="mb-1 block text-xs font-medium text-muted-foreground">
                           Pays
@@ -889,42 +840,18 @@ export default async function SearchPage({
                                     type="checkbox"
                                     name="neighborhood"
                                     value={n.slug}
+                                    defaultChecked={parsed.neighborhoods.includes(n.slug)}
                                     className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                                   />
                                   <span className="text-sm text-foreground">
                                     {n.name}
                                   </span>
                                 </span>
-                                <span
-                                  className={`text-xs font-bold ${PRICE_TIER_COLOR[n.priceTier]}`}
-                                  title={`Prix tier ${n.priceTier}/5`}
-                                >
-                                  {PRICE_TIER_LABEL[n.priceTier]}
-                                </span>
                               </label>
                             ))}
                           </div>
                         </div>
                       )}
-
-                      {/* Distance du centre */}
-                      <label className="block pt-2">
-                        <span className="mb-1 flex items-center justify-between text-xs font-medium">
-                          <span className="text-muted-foreground">
-                            Distance du centre
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            10 km
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="50"
-                          defaultValue="10"
-                          className="w-full accent-kaza-blue"
-                        />
-                      </label>
                     </div>
                   </FilterSection>
 
@@ -967,6 +894,7 @@ export default async function SearchPage({
                             type="checkbox"
                             name="type"
                             value={t.value}
+                            defaultChecked={(parsed.types as string[]).includes(t.value)}
                             className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                           />
                           <span className="text-sm">{t.label}</span>
@@ -976,17 +904,8 @@ export default async function SearchPage({
                   </FilterSection>
 
                   {/* Prix */}
-                  <FilterSection title="Prix mensuel (FCFA)" icon={Wallet}>
+                  <FilterSection title={`${priceLabel} (FCFA)`} icon={Wallet}>
                     <div className="space-y-3">
-                      <input
-                        type="range"
-                        min="50000"
-                        max="5000000"
-                        step="50000"
-                        defaultValue={params.maxPrice ?? "1000000"}
-                        className="w-full accent-kaza-blue"
-                        name="maxPrice"
-                      />
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
@@ -998,7 +917,7 @@ export default async function SearchPage({
                         <span className="text-muted-foreground">—</span>
                         <input
                           type="number"
-                          name="maxPriceInput"
+                          name="maxPrice"
                           placeholder="Max"
                           defaultValue={params.maxPrice ?? ""}
                           className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs focus:border-kaza-blue focus:outline-none"
@@ -1010,14 +929,6 @@ export default async function SearchPage({
                   {/* Surface */}
                   <FilterSection title="Surface (m²)" icon={Maximize}>
                     <div className="space-y-3">
-                      <input
-                        type="range"
-                        min="10"
-                        max="1000"
-                        step="10"
-                        defaultValue={params.maxSurface ?? "200"}
-                        className="w-full accent-kaza-blue"
-                      />
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
@@ -1038,54 +949,18 @@ export default async function SearchPage({
                     </div>
                   </FilterSection>
 
-                  {/* Pièces */}
-                  <FilterSection title="Pièces" icon={LayoutGrid}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["1", "2", "3", "4", "5+"].map((n) => {
-                        const active = params.rooms === n;
-                        return (
-                          <Link
-                            key={n}
-                            href={buildSearchUrl(params, { rooms: active ? undefined : n })}
-                            className={`min-w-10 rounded-full border px-3 py-1.5 text-center text-xs font-semibold transition-colors ${
-                              active
-                                ? "border-kaza-blue bg-kaza-blue text-white"
-                                : "border-gray-200 bg-white text-foreground hover:border-kaza-blue hover:bg-kaza-blue/5"
-                            }`}
-                          >
-                            {n}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </FilterSection>
-
-                  {/* Chambres */}
+                  {/* Chambres et salles de bain : champs du formulaire (« 2+ » = au moins 2). */}
                   <FilterSection title="Chambres" icon={Bed}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["1", "2", "3", "4", "5+"].map((n) => {
-                        const active = params.bedrooms === n;
-                        return (
-                          <Link
-                            key={n}
-                            href={buildSearchUrl(params, { bedrooms: active ? undefined : n })}
-                            className={`min-w-10 rounded-full border px-3 py-1.5 text-center text-xs font-semibold transition-colors ${
-                              active
-                                ? "border-kaza-blue bg-kaza-blue text-white"
-                                : "border-gray-200 bg-white text-foreground hover:border-kaza-blue hover:bg-kaza-blue/5"
-                            }`}
-                          >
-                            {n}
-                          </Link>
-                        );
-                      })}
-                    </div>
+                    <MinCountChoice name="bedrooms" values={[1, 2, 3, 4, 5]} selected={parsed.minBedrooms} />
+                  </FilterSection>
+                  <FilterSection title="Salles de bain" icon={Bath}>
+                    <MinCountChoice name="bathrooms" values={[1, 2, 3]} selected={parsed.minBathrooms} />
                   </FilterSection>
 
                   {/* Équipements */}
                   <FilterSection title="Équipements" icon={Sparkles}>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {AMENITIES.map((a) => (
+                      {SEARCH_AMENITIES.map((a) => (
                         <label
                           key={a.key}
                           className="flex cursor-pointer items-center gap-2 rounded-md border border-gray-100 px-2 py-1.5 text-xs hover:border-kaza-blue/30 hover:bg-kaza-blue/5"
@@ -1094,29 +969,10 @@ export default async function SearchPage({
                             type="checkbox"
                             name="amenities"
                             value={a.key}
+                            defaultChecked={selectedAmenityKeys.includes(a.key)}
                             className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                           />
                           <span>{a.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  {/* Cibles */}
-                  <FilterSection title="Pour qui ?" icon={HomeIcon}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {TARGETS.map((t) => (
-                        <label
-                          key={t.key}
-                          className="cursor-pointer rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-kaza-blue hover:bg-kaza-blue/5 [&:has(input:checked)]:border-kaza-blue [&:has(input:checked)]:bg-kaza-blue [&:has(input:checked)]:text-white"
-                        >
-                          <input
-                            type="checkbox"
-                            name="targets"
-                            value={t.key}
-                            className="sr-only"
-                          />
-                          {t.label}
                         </label>
                       ))}
                     </div>
@@ -1126,10 +982,10 @@ export default async function SearchPage({
                   <FilterSection title="Caractéristiques" icon={Crown}>
                     <div className="space-y-2">
                       {[
-                        { key: "premium", label: "Premium uniquement", icon: Crown },
-                        { key: "vr360", label: "Vue 360°", icon: Camera },
-                        { key: "video", label: "Vidéo disponible", icon: Video },
-                        { key: "recent", label: "Récent (< 30j)", icon: TrendingUp },
+                        { key: "premium" as const, label: "Annonces mises en avant", icon: Crown },
+                        { key: "vr360" as const, label: "Visite 360°", icon: Camera },
+                        { key: "video" as const, label: "Vidéo disponible", icon: Video },
+                        { key: "recent" as const, label: "Publiée depuis moins de 30 jours", icon: TrendingUp },
                       ].map((c) => {
                         const Icon = c.icon;
                         return (
@@ -1145,6 +1001,7 @@ export default async function SearchPage({
                               type="checkbox"
                               name={c.key}
                               value="1"
+                              defaultChecked={parsed[c.key]}
                               className="rounded border-gray-300 text-kaza-blue focus:ring-kaza-blue"
                             />
                           </label>
@@ -1172,17 +1029,20 @@ export default async function SearchPage({
             {/* Toolbar */}
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
               <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2 lg:hidden"
-                >
-                  <Filter className="size-4" />
-                  Filtres
+                <Button asChild variant="outline" size="sm" className="gap-2 lg:hidden">
+                  <a href="#filtres">
+                    <Filter className="size-4" />
+                    Filtres
+                  </a>
                 </Button>
                 <div>
                   <p className="text-sm font-semibold text-foreground">
-                    {totalResults.toLocaleString("fr-FR")} biens
+                    {totalResults.toLocaleString("fr-FR")} bien{totalResults > 1 ? "s" : ""}
+                    {pageCount > 1 && (
+                      <span className="font-normal text-muted-foreground">
+                        {" "}· page {page} sur {pageCount}
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {selectedCity?.name ??
@@ -1195,20 +1055,10 @@ export default async function SearchPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  defaultValue={sort}
-                  name="sort"
-                  className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-foreground hover:border-kaza-blue focus:border-kaza-blue focus:outline-none"
-                >
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      Tri : {o.label}
-                    </option>
-                  ))}
-                </select>
+                <SortSelect value={sort} options={SORT_OPTIONS} />
 
                 {/* View switcher */}
-                <div className="hidden items-center gap-1 rounded-lg border border-gray-200 bg-white p-1 sm:flex">
+                <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-1">
                   {VIEWS.map((v) => {
                     const Icon = v.icon;
                     const active = view === v.value;
@@ -1229,27 +1079,85 @@ export default async function SearchPage({
                   })}
                 </div>
 
-                <SearchSaveActions
-                  criteria={{
-                    country: country !== "all" ? country : undefined,
-                    city: selectedCity?.name ?? undefined,
-                    type: params.type,
-                    minPrice: params.minPrice,
-                    maxPrice: params.maxPrice,
-                    bedrooms: params.bedrooms,
-                    q: params.q,
-                    targets: params.targets,
-                  }}
-                />
+                {/* Tous les critères canoniques : relus et normalisés côté serveur. */}
+                <SearchSaveActions query={params} />
               </div>
             </div>
 
+            {parsed.near && (
+              <div
+                className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-kaza-blue/30 bg-kaza-blue/5 px-3 py-2 text-sm"
+                data-testid="near-filter"
+              >
+                <MapPin className="size-4 text-kaza-blue" aria-hidden />
+                <span>
+                  Dans un rayon de <strong>{parsed.radiusKm} km</strong> autour du point choisi
+                  <span className="text-muted-foreground"> (distance à vol d&apos;oiseau, depuis la position affichée des logements)</span>
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  {SEARCH_RADII_KM.filter((r) => r !== parsed.radiusKm).map((r) => (
+                    <Link
+                      key={r}
+                      href={buildSearchUrl(params, { radius: r === DEFAULT_RADIUS_KM ? undefined : String(r) })}
+                      className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-kaza-navy hover:border-kaza-blue"
+                    >
+                      {r} km
+                    </Link>
+                  ))}
+                </span>
+                <Link
+                  href={buildSearchUrl(params, { near: undefined, radius: undefined })}
+                  className="ml-auto text-xs font-semibold text-kaza-blue hover:underline"
+                >
+                  Retirer
+                </Link>
+              </div>
+            )}
+
+            {view === "map" && (
+              <ListingsMap
+                markers={mapMarkers}
+                total={totalResults}
+                bbox={bbox}
+                near={parsed.near}
+                radiusKm={parsed.radiusKm}
+                className="mb-6"
+              />
+            )}
+
+            {(sort === "price-asc" || sort === "price-desc") && !listingTypeFilter && (
+              <p className="mb-4 text-xs text-muted-foreground">
+                Tri par prix : les locations d&apos;abord, puis les ventes, chacune classée par prix.
+              </p>
+            )}
+
             {/* Vue conditionnelle */}
-            {properties.length === 0 ? (
-              <SearchEmptyState />
+            {invalidBounds ? (
+              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+                <p className="font-semibold">Le minimum dépasse le maximum.</p>
+                <p className="mt-1">
+                  {parsed.invalid.price && parsed.invalid.surface
+                    ? "Vérifiez les bornes de prix et de surface."
+                    : parsed.invalid.price
+                      ? "Vérifiez les bornes de prix."
+                      : "Vérifiez les bornes de surface."}{" "}
+                  {swapBoundsUrl && (
+                    <Link href={swapBoundsUrl} className="font-semibold underline">
+                      Inverser les bornes
+                    </Link>
+                  )}
+                </p>
+              </div>
+            ) : !result.ok ? (
+              <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+                <p className="font-semibold">La recherche est momentanément indisponible.</p>
+                <p className="mt-1">Réessayez dans quelques instants.</p>
+              </div>
+            ) : properties.length === 0 ? (
+              <SearchEmptyState filtered={hasFilters} beyondLastPage={totalResults > 0} />
             ) : (
               <>
-                {view === "grid" && (
+                {(view === "grid" || view === "map") && (
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {properties.map((p) => (
                       <PropertyGridCard key={p.id} property={p} />
@@ -1265,110 +1173,6 @@ export default async function SearchPage({
                   </div>
                 )}
               </>
-            )}
-
-            {view === "map" && (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
-                {/* Fausse carte */}
-                <div className="relative h-[600px] overflow-hidden rounded-2xl border border-gray-200 bg-[#E8F4F8]">
-                  {/* Grille subtile */}
-                  <div
-                    className="absolute inset-0 opacity-30"
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(rgba(25,118,210,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(25,118,210,0.08) 1px, transparent 1px)",
-                      backgroundSize: "40px 40px",
-                    }}
-                  />
-                  {/* Trait "route" */}
-                  <svg
-                    className="absolute inset-0 size-full"
-                    viewBox="0 0 600 600"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M 0 300 Q 150 200 300 280 T 600 250"
-                      fill="none"
-                      stroke="#1976D2"
-                      strokeOpacity="0.15"
-                      strokeWidth="3"
-                    />
-                    <path
-                      d="M 100 0 Q 200 200 250 400 T 400 600"
-                      fill="none"
-                      stroke="#1976D2"
-                      strokeOpacity="0.12"
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {/* Marqueurs prix */}
-                  {properties.slice(0, 12).map((p, i) => {
-                    const positions = [
-                      { x: 18, y: 30 },
-                      { x: 35, y: 22 },
-                      { x: 52, y: 45 },
-                      { x: 70, y: 30 },
-                      { x: 25, y: 60 },
-                      { x: 42, y: 70 },
-                      { x: 60, y: 65 },
-                      { x: 78, y: 55 },
-                      { x: 15, y: 80 },
-                      { x: 38, y: 88 },
-                      { x: 65, y: 82 },
-                      { x: 85, y: 75 },
-                    ];
-                    const pos = positions[i];
-                    const isPremium = p.viewsCount > 1000;
-                    return (
-                      <div
-                        key={p.id}
-                        className="absolute -translate-x-1/2 -translate-y-1/2"
-                        style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                      >
-                        <div
-                          className={`flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-1 text-xs font-bold text-white shadow-lg hover:scale-110 cursor-pointer transition-transform ${
-                            isPremium ? "bg-amber-500" : "bg-kaza-navy"
-                          }`}
-                        >
-                          {isPremium && <Crown className="size-3" />}
-                          {Math.round(p.price / 1000)}k
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Compass */}
-                  <div className="absolute right-4 top-4 flex size-12 items-center justify-center rounded-full border-2 border-white bg-white/80 shadow-lg backdrop-blur">
-                    <Compass className="size-6 text-kaza-navy" />
-                  </div>
-                  {/* Légende */}
-                  <div className="absolute bottom-4 left-4 rounded-xl border border-white/50 bg-white/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
-                    <p className="font-semibold text-foreground">
-                      {properties.length} biens affichés
-                    </p>
-                    <p className="text-muted-foreground">
-                      Cliquez sur un marqueur
-                    </p>
-                  </div>
-                </div>
-
-                {/* Sidebar bien hovered */}
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                      Survolez un marqueur
-                    </p>
-                    <p className="mt-1 text-sm text-foreground">
-                      Le bien correspondant s&apos;affichera ici avec photos,
-                      caractéristiques et bouton de contact direct.
-                    </p>
-                  </div>
-                  {properties.slice(0, 3).map((p) => (
-                    <PropertyMapMiniCard key={p.id} property={p} />
-                  ))}
-                </div>
-              </div>
             )}
 
             {/* Pagination */}
@@ -1399,33 +1203,55 @@ export default async function SearchPage({
                 <span className="text-xs text-muted-foreground">par page</span>
               </div>
 
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="sm" disabled={page <= 1}>
-                  ←
-                </Button>
-                {[1, 2, 3].map((p) => (
-                  <Button
-                    key={p}
-                    variant={p === page ? "default" : "outline"}
-                    size="sm"
-                    className={p === page ? "bg-kaza-navy" : ""}
-                    asChild
-                  >
-                    <Link href={buildSearchUrl(params, { page: String(p) })}>
-                      {p}
-                    </Link>
-                  </Button>
-                ))}
-                <span className="px-1 text-sm text-muted-foreground">…</span>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={buildSearchUrl(params, { page: "12" })}>12</Link>
-                </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={buildSearchUrl(params, { page: String(page + 1) })}>
-                    →
-                  </Link>
-                </Button>
-              </div>
+              {pageCount > 1 && (
+                <div className="flex items-center gap-1">
+                  {page > 1 ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={buildSearchUrl(params, { page: String(page - 1) })} aria-label="Page précédente" rel="prev">
+                        ←
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" disabled aria-label="Page précédente">
+                      ←
+                    </Button>
+                  )}
+                  {pageWindow.map((p, i) => (
+                    <span key={p} className="flex items-center gap-1">
+                      {i > 0 && p - pageWindow[i - 1] > 1 && (
+                        <span className="px-1 text-sm text-muted-foreground" aria-hidden>
+                          …
+                        </span>
+                      )}
+                      <Button
+                        variant={p === page ? "default" : "outline"}
+                        size="sm"
+                        className={p === page ? "bg-kaza-navy" : ""}
+                        asChild
+                      >
+                        <Link
+                          href={buildSearchUrl(params, { page: String(p) })}
+                          aria-current={p === page ? "page" : undefined}
+                          aria-label={`Page ${p}`}
+                        >
+                          {p}
+                        </Link>
+                      </Button>
+                    </span>
+                  ))}
+                  {page < pageCount ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={buildSearchUrl(params, { page: String(page + 1) })} aria-label="Page suivante" rel="next">
+                        →
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" disabled aria-label="Page suivante">
+                      →
+                    </Button>
+                  )}
+                </div>
+              )}
             </nav>
           </div>
         </div>
@@ -1453,16 +1279,7 @@ export default async function SearchPage({
             </div>
             <SearchSaveActions
               alertOnly
-              criteria={{
-                country: country !== "all" ? country : undefined,
-                city: selectedCity?.name ?? undefined,
-                type: params.type,
-                minPrice: params.minPrice,
-                maxPrice: params.maxPrice,
-                bedrooms: params.bedrooms,
-                q: params.q,
-                targets: params.targets,
-              }}
+              query={params}
             />
           </div>
         </div>
@@ -1566,8 +1383,8 @@ export default async function SearchPage({
                                 {},
                                 {
                                   country: country.code,
-                                  city: n.city.toLowerCase(),
-                                  q: n.name,
+                                  city: n.citySlug,
+                                  neighborhood: n.slug,
                                 },
                               )}
                               className="group flex items-center justify-between gap-2 rounded-lg p-2 transition-colors hover:bg-gray-50"
@@ -1771,7 +1588,38 @@ export default async function SearchPage({
 // SOUS-COMPOSANTS (Server)
 // -----------------------------------------------------------------------------
 
-function SearchEmptyState() {
+function SearchEmptyState({ filtered, beyondLastPage }: { filtered: boolean; beyondLastPage: boolean }) {
+  if (beyondLastPage) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
+        <h3 className="font-heading text-xl font-bold text-kaza-navy">Cette page n&apos;existe pas</h3>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Il n&apos;y a pas autant de pages de résultats pour cette recherche.
+        </p>
+      </div>
+    );
+  }
+  if (!filtered) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
+        <div className="mx-auto mb-5 inline-flex size-16 items-center justify-center rounded-2xl bg-kaza-blue/10">
+          <Search className="size-8 text-kaza-blue" />
+        </div>
+        <h3 className="font-heading text-xl font-bold text-kaza-navy">
+          Les premières annonces arrivent
+        </h3>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Kaabo est en phase de lancement au Bénin : aucune annonce n&apos;est encore publiée.
+          Vous êtes propriétaire ou agence ? Publiez la vôtre gratuitement.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button asChild size="lg" className="bg-kaza-blue hover:bg-kaza-blue/90">
+            <Link href="/signup">Publier une annonce</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-sm">
       <div className="mx-auto mb-5 inline-flex size-16 items-center justify-center rounded-2xl bg-kaza-blue/10">
@@ -1816,6 +1664,40 @@ function FilterSection({
         {title}
       </h3>
       {children}
+    </div>
+  );
+}
+
+/**
+ * Choix « au moins N » soumis avec le formulaire (pastilles accessibles :
+ * de vrais boutons radio, stylés). « Indifférent » efface le critère.
+ */
+function MinCountChoice({
+  name,
+  values,
+  selected,
+}: {
+  name: string;
+  values: number[];
+  selected?: number;
+}) {
+  const options = [{ value: "", label: "Indifférent" }, ...values.map((n) => ({ value: String(n), label: `${n}+` }))];
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup">
+      {options.map((o) => (
+        <label key={o.value || "any"} className="cursor-pointer">
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            defaultChecked={(selected === undefined ? "" : String(selected)) === o.value}
+            className="peer sr-only"
+          />
+          <span className="inline-block min-w-10 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-center text-xs font-semibold text-foreground transition-colors hover:border-kaza-blue hover:bg-kaza-blue/5 peer-checked:border-kaza-blue peer-checked:bg-kaza-blue peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-kaza-blue peer-focus-visible:ring-offset-1">
+            {o.label}
+          </span>
+        </label>
+      ))}
     </div>
   );
 }
@@ -2000,34 +1882,4 @@ function PropertyListRow({ property }: { property: PublicProperty }) {
   );
 }
 
-function PropertyMapMiniCard({ property }: { property: PublicProperty }) {
-  const { city, neighborhood } = splitAddress(property.address);
-  const photo = property.primaryPhotoUrl || "/images/property-placeholder.jpg";
-  return (
-    <Link
-      href={`/properties/${property.id}`}
-      className="flex gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:border-kaza-blue/40 hover:shadow-md"
-    >
-      <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={photo}
-          alt={property.title}
-          className="size-full object-cover"
-          loading="lazy"
-        />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="truncate text-xs font-medium text-muted-foreground">
-          {neighborhood ? `${neighborhood}, ` : ""}
-          {city || property.address}
-        </p>
-        <p className="line-clamp-1 text-sm font-semibold">{property.title}</p>
-        <p className="mt-1 text-sm font-bold text-kaza-navy">
-          {formatFcfa(property.price)}
-        </p>
-      </div>
-    </Link>
-  );
-}
 

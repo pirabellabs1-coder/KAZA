@@ -53,6 +53,8 @@ export function DisputesView({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selected, setSelected] = useState<AdminDisputeRow | null>(null);
+  // Reference time captured once at mount (Date.now() is impure during render).
+  const [now] = useState(() => Date.now());
 
   const rows = initialDisputes.filter((d) => {
     if (statusFilter !== "all" && d.status !== statusFilter) return false;
@@ -78,7 +80,7 @@ export function DisputesView({
         )
       : null;
 
-  const thirtyDaysAgo = Date.now() - 30 * MS_PER_DAY;
+  const thirtyDaysAgo = now - 30 * MS_PER_DAY;
   const stats = {
     open: initialDisputes.filter((d) => d.status === "open").length,
     inProgress: initialDisputes.filter((d) => d.status === "in_progress").length,

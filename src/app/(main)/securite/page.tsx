@@ -41,16 +41,16 @@ export const metadata: Metadata = {
   openGraph: {
     title: "La sécurité Kaabo — 6 piliers, 0 fraude",
     description:
-      "KYC, escrow, signature électronique, chiffrement bout-en-bout, modération humaine et conformité APDP.",
+      "Vérification d'identité, modération humaine des annonces, double authentification, données chiffrées et position des logements protégée.",
     type: "website",
   },
 };
 
 const stats = [
-  { value: 100, suffix: "%", label: "Identités vérifiées", description: "KYC obligatoire pour tous" },
-  { value: 24, suffix: "/7", label: "Surveillance anti-fraude", description: "Détection continue des comportements suspects" },
-  { value: 256, label: "Chiffrement AES", description: "Standard bancaire" },
-  { value: 100, suffix: "%", label: "Paiements sécurisés", description: "Séquestre & traçabilité" },
+  { value: 100, suffix: "%", label: "Annonces contrôlées", description: "Chaque annonce est relue avant publication" },
+  { value: 2, label: "Facteurs de connexion", description: "Double authentification disponible pour tous les comptes" },
+  { value: 256, label: "Chiffrement AES", description: "Données et pièces d'identité chiffrées au repos" },
+  { value: 0, label: "Position exacte publiée", description: "L'adresse précise d'un logement n'est partagée qu'avec l'accord du propriétaire" },
 ];
 
 const pillars = [
@@ -149,14 +149,14 @@ const incidentSteps = [
     icon: AlertTriangle,
     title: "Signalez l'incident",
     description:
-      "Utilisez le bouton « Signaler » dans l'app ou écrivez à immobilierkaza@gmail.com. Décrivez précisément les faits avec captures d'écran.",
+      "Utilisez le bouton « Signaler » dans l'app ou écrivez à contact@immo-kaabo.com. Décrivez précisément les faits avec captures d'écran.",
   },
   {
     number: "02",
     icon: Headphones,
     title: "Médiation Kaabo",
     description:
-      "Notre équipe litiges contacte les deux parties sous 24 h, examine les preuves et propose une résolution amiable équitable.",
+      "Notre équipe contacte les deux parties, examine les éléments transmis et propose une résolution amiable. Elle ne remplace ni un avocat ni un tribunal.",
   },
   {
     number: "03",
@@ -217,7 +217,7 @@ export default function SecuritePage() {
               est notre priorité
             </h1>
             <p className="mx-auto mt-6 max-w-3xl text-lg text-white/80 sm:text-xl">
-              KYC obligatoire, escrow garanti, contrats numériques OHADA,
+              Vérification d&apos;identité, annonces relues, contrats numériques,
               chiffrement AES-256, modération humaine et conformité APDP.
               <br />
               Six piliers qui font de Kaabo une plateforme immobilière sûre,
@@ -445,12 +445,12 @@ export default function SecuritePage() {
                 Vous suspectez un incident de sécurité ?
               </h2>
               <p className="mx-auto mt-4 max-w-2xl text-base text-white/85 sm:text-lg">
-                Notre équipe sécurité traite chaque alerte sous 24 heures.
+                Notre équipe examine chaque signalement, les jours ouvrés.
                 N&apos;hésitez jamais à nous contacter, même en cas de doute.
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                 <Button asChild size="lg" className="bg-kaza-green hover:bg-kaza-green/90">
-                  <Link href="mailto:immobilierkaza@gmail.com">
+                  <Link href="mailto:contact@immo-kaabo.com">
                     <Mail className="mr-2 size-4" />
                     Signaler un incident
                     <ArrowRight className="ml-2 size-4" />
@@ -468,10 +468,10 @@ export default function SecuritePage() {
               <p className="mt-6 text-sm text-white/70">
                 Email direct :{" "}
                 <a
-                  href="mailto:immobilierkaza@gmail.com"
+                  href="mailto:contact@immo-kaabo.com"
                   className="font-semibold text-kaza-green underline-offset-4 hover:underline"
                 >
-                  immobilierkaza@gmail.com
+                  contact@immo-kaabo.com
                 </a>
               </p>
             </div>

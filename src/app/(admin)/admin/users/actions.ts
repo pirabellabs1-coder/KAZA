@@ -3,10 +3,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import { writeAuditLog } from "@/lib/audit/write-log";
 
 // =============================================================================

@@ -3,7 +3,6 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Ban,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -43,7 +42,9 @@ import {
   type AdminPropertyRow,
 } from "@/lib/queries/admin";
 
-import { PropertyReviewModal } from "./property-review-modal";
+import { ModerationActions, VerificationBadge, type ModerationVerification } from "./moderation-actions";
+import { getLatestVerifications, requiresModeratorConfirmation, type VerificationSummary } from "@/lib/queries/admin-verifications";
+import { isAwaitingConfirmation } from "@/lib/listings/freshness";
 
 export const metadata: Metadata = {
   title: "Modération des annonces — Kaabo Admin",
@@ -123,6 +124,8 @@ interface ListingRow {
   contacts: number;
   photo: string;
   premium?: boolean;
+  /** Fraîcheur (C3) : en ligne et 14 jours ou plus sans confirmation. */
+  awaitingConfirmation?: boolean;
 }
 
 // Adapter Supabase → shape locale ListingRow.
@@ -142,6 +145,7 @@ function toListingRow(p: AdminPropertyRow): ListingRow {
     views: p.viewsCount,
     contacts: 0,
     photo: p.primaryPhotoUrl,
+    awaitingConfirmation: p.status === "AVAILABLE" && isAwaitingConfirmation(p.availabilityConfirmedAt ?? null),
   };
 }
 
@@ -236,15 +240,27 @@ function StatCard({
   );
 }
 
-export default async function AdminPropertiesPage() {
+export default async function AdminPropertiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ file?: string }>;
+}) {
+  const { file } = await searchParams;
+  const suspectsOnly = file === "suspectes";
   // ----- Données Supabase réelles -----
-  const [adminStats, reviewProps, allPropsRaw, allReports] = await Promise.all([
+  const [adminStats, reviewAll, allPropsRaw, allReports] = await Promise.all([
     getAdminStats(),
-    listPropertiesToReview(12),
+    listPropertiesToReview(50),
     listAllProperties({ limit: 200 }),
     listReports(),
   ]);
 
+  // C4 : dernière analyse anti-fraude de chaque annonce de la file.
+  const verifications = await getLatestVerifications(reviewAll.map((p) => p.id));
+  const suspectCount = reviewAll.filter((p) => verifications.get(p.id)?.verdict === "SUSPECT").length;
+  const reviewProps = suspectsOnly
+    ? reviewAll.filter((p) => verifications.get(p.id)?.verdict === "SUSPECT")
+    : reviewAll;
   const pendingReview = reviewProps.map(toListingRow);
   const extendedListings = allPropsRaw.map(toListingRow);
 
@@ -359,8 +375,23 @@ export default async function AdminPropertiesPage() {
               À modérer en priorité
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              Annonces soumises ces dernières heures · trier par ancienneté
+              Les 50 plus anciennes d&apos;abord · score anti-fraude visible ici uniquement
             </p>
+          </div>
+          {/* C4 : filtre « suspectes ». */}
+          <div className="ml-auto flex items-center gap-2 text-xs">
+            <Link
+              href="/admin/properties"
+              className={`rounded-full border px-3 py-1 ${!suspectsOnly ? "border-kaza-navy bg-kaza-navy text-white" : "bg-white"}`}
+            >
+              Toutes ({reviewAll.length})
+            </Link>
+            <Link
+              href="/admin/properties?file=suspectes"
+              className={`rounded-full border px-3 py-1 ${suspectsOnly ? "border-red-600 bg-red-600 text-white" : "border-red-200 bg-white text-red-700"}`}
+            >
+              Suspectes ({suspectCount})
+            </Link>
           </div>
         </CardHeader>
         <CardContent>
@@ -409,42 +440,27 @@ export default async function AdminPropertiesPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1 text-amber-700">
                         <Clock className="size-3" />{" "}
                         {sourceRow ? timeAgo(sourceRow.createdAt) : "—"}
                       </span>
-                      <PropertyReviewModal
-                        listing={{
-                          id: l.id,
-                          title: l.title,
-                          ownerName: l.ownerName,
-                          city: l.city,
-                          priceFcfa: l.priceFcfa,
-                        }}
-                      />
+                      <VerificationBadge verification={verificationProp(verifications.get(l.id))} />
+                      <Link
+                        href={`/admin/properties/${l.id}`}
+                        className="text-xs font-medium text-kaza-blue hover:underline"
+                      >
+                        Voir détail complet
+                      </Link>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <form action="/admin/properties?action=approve">
-                        <Button
-                          type="submit"
-                          className="w-full bg-kaza-green text-white hover:bg-kaza-green/90"
-                        >
-                          <CheckCircle2 className="mr-1 size-4" />
-                          Approuver
-                        </Button>
-                      </form>
-                      <form action="/admin/properties?action=reject">
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                        >
-                          <Ban className="mr-1 size-4" />
-                          Rejeter
-                        </Button>
-                      </form>
-                    </div>
+                    {/* C4 : validation réelle, confirmation exigée si suspecte / non analysée. */}
+                    <ModerationActions
+                      propertyId={l.id}
+                      title={l.title}
+                      ownerName={l.ownerName}
+                      verification={verificationProp(verifications.get(l.id))}
+                      needsConfirmation={requiresModeratorConfirmation(verifications.get(l.id))}
+                    />
                   </div>
                 );
               })}
@@ -576,7 +592,14 @@ export default async function AdminPropertiesPage() {
                       </Link>
                     </td>
                     <td className="px-3 py-3">
-                      <StatusPill status={l.status} />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusPill status={l.status} />
+                        {l.awaitingConfirmation && (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            À confirmer
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums">
                       {formatNumber(l.views)}
@@ -806,4 +829,17 @@ export default async function AdminPropertiesPage() {
       </Card>
     </div>
   );
+}
+
+/** Résumé d'analyse transmis au composant client (C4). */
+function verificationProp(v: VerificationSummary | undefined): ModerationVerification | null {
+  if (!v) return null;
+  return {
+    status: v.status,
+    verdict: v.verdict,
+    riskScore: v.riskScore,
+    rulesVersion: v.rulesVersion,
+    stale: v.stale,
+    findings: v.findings,
+  };
 }

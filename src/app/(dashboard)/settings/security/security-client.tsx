@@ -93,7 +93,7 @@ export function SecurityClient() {
     }
     setPwdErrors({});
     startTransition(async () => {
-      const res = await changePassword(pwd.next);
+      const res = await changePassword(pwd.current, pwd.next);
       if (res.success) {
         setPwd({ current: "", next: "", confirm: "" });
         toast.success("Mot de passe mis à jour");

@@ -9,7 +9,9 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { cancelVisit } from "./visits";
+
+import { createClient } from "@/lib/db/server";
 
 /**
  * Annule une demande de visite. Sécurisé : ne met à jour que SA propre demande
@@ -28,12 +30,17 @@ export async function cancelVisitRequest(
   } = await supabase.auth.getUser();
   if (!user) return;
 
-  await supabase
+  // Seule une visite à venir du demandeur peut être annulée ; l'annulation
+  // commune (cancelVisit) prévient le propriétaire.
+  const { data: visit } = await supabase
     .from("visit_requests")
-    .update({ status: "CANCELLED" })
+    .select("id")
     .eq("id", id)
     .eq("tenant_id", user.id)
-    .in("status", ["PENDING", "CONFIRMED"]);
+    .in("status", ["PENDING", "CONFIRMED"])
+    .maybeSingle();
+  if (!visit) return;
 
+  await cancelVisit(id);
   revalidatePath("/tenant/visits");
 }

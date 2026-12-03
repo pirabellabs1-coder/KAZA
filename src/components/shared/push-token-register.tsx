@@ -20,7 +20,7 @@
 //    pas, mais la permission native est conservee et le flux ne casse pas).
 // =============================================================================
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Bell, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,24 +28,50 @@ import { registerPushToken } from "@/actions/push-tokens";
 
 const LOCAL_STORAGE_KEY = "kaza-push-asked";
 
-type BannerState = "hidden" | "visible" | "requesting";
+// "idle" = pas encore d'interaction : la visibilite depend alors de canAsk.
+type BannerPhase = "idle" | "requesting" | "hidden";
+
+// Lecture ponctuelle de l'etat navigateur ; aucune source a ecouter.
+const noopSubscribe = () => () => {};
+
+/**
+ * Les notifications push ne sont proposées que si le service est réellement
+ * configuré (NEXT_PUBLIC_PUSH_ENABLED=true, avec Firebase Cloud Messaging côté
+ * serveur). Sinon on ne demande rien : pas de promesse d'alertes « en temps
+ * réel » que le site ne pourrait pas tenir.
+ */
+const PUSH_ENABLED = process.env.NEXT_PUBLIC_PUSH_ENABLED === "true";
+
+function getCanAskSnapshot(): boolean {
+  if (!PUSH_ENABLED) return false;
+  // Notification n'existe pas en SSR ni sur les vieux navigateurs.
+  if (typeof window.Notification === "undefined") return false;
+
+  // L'utilisateur a deja repondu (Allow ou Block au niveau du browser).
+  if (Notification.permission !== "default") return false;
+
+  // L'utilisateur a deja vu (et probablement dismiss) la banniere.
+  try {
+    return window.localStorage.getItem(LOCAL_STORAGE_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+// Cote serveur : jamais de banniere (evite tout mismatch d'hydratation).
+function getCanAskServerSnapshot(): boolean {
+  return false;
+}
 
 export function PushTokenRegister() {
-  const [state, setState] = useState<BannerState>("hidden");
-
-  useEffect(() => {
-    // Verifications cote client uniquement (Notification n'existe pas en SSR).
-    if (typeof window === "undefined") return;
-    if (typeof window.Notification === "undefined") return;
-
-    // L'utilisateur a deja repondu (Allow ou Block au niveau du browser).
-    if (Notification.permission !== "default") return;
-
-    // L'utilisateur a deja vu (et probablement dismiss) la banniere.
-    if (window.localStorage.getItem(LOCAL_STORAGE_KEY) === "1") return;
-
-    setState("visible");
-  }, []);
+  const [phase, setPhase] = useState<BannerPhase>("idle");
+  const canAsk = useSyncExternalStore(
+    noopSubscribe,
+    getCanAskSnapshot,
+    getCanAskServerSnapshot,
+  );
+  const state: "hidden" | "visible" | "requesting" =
+    phase === "idle" ? (canAsk ? "visible" : "hidden") : phase;
 
   const markAsked = () => {
     try {
@@ -57,18 +83,18 @@ export function PushTokenRegister() {
 
   const handleDismiss = () => {
     markAsked();
-    setState("hidden");
+    setPhase("hidden");
   };
 
   const handleEnable = async () => {
-    setState("requesting");
+    setPhase("requesting");
     markAsked();
 
     try {
       const permission = await Notification.requestPermission();
 
       if (permission !== "granted") {
-        setState("hidden");
+        setPhase("hidden");
         return;
       }
 
@@ -84,7 +110,7 @@ export function PushTokenRegister() {
     } catch (err) {
       console.warn("[push-token-register] echec demande de permission", err);
     } finally {
-      setState("hidden");
+      setPhase("hidden");
     }
   };
 

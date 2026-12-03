@@ -1,9 +1,9 @@
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import { getAdminStats, type AdminStats } from "@/lib/queries/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { settleAll } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -44,13 +44,13 @@ export default async function AdminLayout({
 }) {
   const user = await getCurrentDisplayUser();
 
-  if (!user) {
-    redirect("/login?redirect=/admin");
+  // Double garde (le proxy répond déjà 404) : rien ne révèle l'espace admin.
+  if (!user || user.role !== "ADMIN") {
+    notFound();
   }
 
-  if (user.role !== "ADMIN") {
-    redirect("/dashboard?erreur=Accès+admin+réservé");
-  }
+  // Double authentification : recommandée mais non imposée (décision du
+  // fondateur, 29/11). Si elle est activée, le portail exige le code.
 
   const adminDisplay = {
     firstName: user.firstName,

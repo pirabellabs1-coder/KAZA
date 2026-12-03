@@ -19,8 +19,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/db/admin";
+import { createClient } from "@/lib/db/server";
 import type { Json } from "@/types/supabase";
 
 // ---------------------------------------------------------------------------
@@ -254,11 +254,16 @@ const passwordSchema = z
   .regex(/[0-9]/, "Au moins un chiffre.");
 
 /**
- * Change le mot de passe de l'utilisateur courant via Supabase Auth.
+ * Change le mot de passe de l'utilisateur courant. Cognito vérifie le mot de
+ * passe actuel (ChangePassword) : une session volée ne suffit pas.
  */
 export async function changePassword(
+  currentPassword: string,
   newPassword: string,
 ): Promise<SettingsResult> {
+  if (typeof currentPassword !== "string" || currentPassword.length === 0) {
+    return { success: false, error: "Saisissez votre mot de passe actuel." };
+  }
   const parsed = passwordSchema.safeParse(newPassword);
   if (!parsed.success) {
     return {
@@ -276,12 +281,18 @@ export async function changePassword(
     return { success: false, error: "Vous devez être connecté." };
   }
 
-  const { error } = await supabase.auth.updateUser({ password: parsed.data });
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data,
+    currentPassword,
+  });
 
   if (error) {
     return {
       success: false,
-      error: "Impossible de changer le mot de passe. " + error.message,
+      error:
+        error.message === "Invalid login credentials"
+          ? "Mot de passe actuel incorrect."
+          : "Impossible de changer le mot de passe. " + error.message,
     };
   }
 

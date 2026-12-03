@@ -7,10 +7,10 @@
 // =============================================================================
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 import { z } from "zod";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 import type { ActionResult } from "./notifications";
 import type { LeadStage, LeadSource } from "@/lib/queries/agency-leads";
@@ -44,8 +44,8 @@ const createLeadSchema = z.object({
   phone: z.string().optional(),
   source: z.enum(SOURCES).default("SITE_KAZA"),
   budgetFcfa: z.number().nonnegative().optional(),
-  propertyId: z.string().uuid().optional(),
-  assignedTo: z.string().uuid().optional(),
+  propertyId: z.guid().optional(),
+  assignedTo: z.guid().optional(),
   notes: z.string().optional(),
   score: z.number().int().min(0).max(100).optional(),
 });

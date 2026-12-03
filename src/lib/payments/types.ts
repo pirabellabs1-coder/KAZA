@@ -50,6 +50,9 @@ export interface CreatePaymentInput {
   rentalId?: string;
   /** Metadonnees libres propagees au provider via `callback_info`. */
   metadata?: Record<string, string>;
+  /** Paiement par carte : pages de retour apres paiement / annulation. */
+  returnUrl?: string;
+  cancelUrl?: string;
 }
 
 /**

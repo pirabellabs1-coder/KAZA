@@ -22,9 +22,9 @@ import "server-only";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
 import {
   validatePromoCode,

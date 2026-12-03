@@ -65,8 +65,8 @@ export default function AboutPage() {
           <div className="mx-auto max-w-3xl text-center">
             <h2 className="font-heading text-2xl font-bold">Notre Mission</h2>
             <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-              Créer la plus grande plateforme d&apos;immobilier en Afrique en
-              numérisant complètement le processus de location. Notre couverture
+              Rendre la location et l&apos;achat immobilier simples et fiables en
+              numérisant le processus, en commençant par le Bénin. Notre couverture
               s&apos;étend à tout le continent africain — Afrique de l&apos;Ouest,
               de l&apos;Est, du Nord, centrale et australe.
             </p>
@@ -120,7 +120,7 @@ export default function AboutPage() {
                   <div>
                     <p className="text-sm font-medium">Email</p>
                     <p className="text-sm text-muted-foreground">
-                      immobilierkaza@gmail.com
+                      contact@immo-kaabo.com
                     </p>
                   </div>
                 </div>

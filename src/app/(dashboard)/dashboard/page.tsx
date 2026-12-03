@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { listOwnerVisits, type OwnerVisit } from "@/lib/queries/owner-activity";
 import {
   getOwnerDashboardAnalytics,
@@ -852,7 +852,8 @@ function KpiCard({
   const range = max - min || 1;
   const pts = sparkData
     .map((v, i) => {
-      const x = (i / (sparkData.length - 1)) * w;
+      // Un seul point : on le centre (évite une division par zéro).
+      const x = sparkData.length > 1 ? (i / (sparkData.length - 1)) * w : w / 2;
       const y = h - ((v - min) / range) * (h - 4) - 2;
       return `${x},${y}`;
     })
@@ -1196,9 +1197,11 @@ async function AdminOverview({ firstName }: { firstName: string }) {
         />
         <StatsCard
           title="Revenus 30j"
-          value={formatFcfaShort(stats.totalRevenue30d)}
+          value={
+            stats.totalRevenue30d === null ? "—" : formatFcfaShort(stats.totalRevenue30d)
+          }
           icon={TrendingUp}
-          subtitle="Paiements encaissés"
+          subtitle="Commissions, abonnements, boosts"
         />
         <StatsCard
           title="Vérifications en attente"

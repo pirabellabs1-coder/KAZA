@@ -17,7 +17,7 @@ const MUTED = "#6B7280";
 const BORDER = "#E5E7EB";
 const BG = "#F3F4F6";
 
-const CONTACT_EMAIL = "immobilierkaza@gmail.com";
+const CONTACT_EMAIL = "contact@immo-kaabo.com";
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
   "https://kaza-jade.vercel.app";
@@ -147,8 +147,11 @@ export function buildEmail(params: BuildEmailParams): string {
           <!-- Header -->
           <tr>
             <td align="center" style="padding:8px 0 20px;">
-              <span style="font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:800;letter-spacing:1px;color:${NAVY};">Kaabo<span style="color:${GREEN};">.</span></span>
-              <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTED};margin-top:2px;">Immobilier en Afrique</div>
+              <a href="${SITE_URL}" style="text-decoration:none;">
+                <img src="${SITE_URL}/icons/icon-192.png" width="44" height="44" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:10px;" />
+                <span style="display:inline-block;vertical-align:middle;margin-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:800;color:${NAVY};">Kaabo</span>
+              </a>
+              <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${MUTED};margin-top:8px;">Trouver son logement au Bénin, en confiance</div>
             </td>
           </tr>
           <!-- Card -->

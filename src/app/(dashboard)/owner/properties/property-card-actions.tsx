@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Archive,
+  CheckCircle2,
   EyeOff,
   Loader2,
   MoreVertical,
@@ -35,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast-helper";
 
 import {
+  confirmListingAvailability,
   deleteProperty,
   setPropertyStatus,
   type OwnerPropertyStatus,
@@ -70,7 +72,24 @@ export function PropertyCardActions({
         toast.error(res.error ?? `Impossible de ${label.toLowerCase()}.`);
         return;
       }
-      toast.success(`${label} effectué(e).`);
+      const applied = (res.data as { status?: string } | undefined)?.status;
+      if (next === "AVAILABLE" && applied === "PENDING_REVIEW") {
+        toast.success("Annonce envoyée à la modération : elle sera en ligne après validation.");
+      } else {
+        toast.success(`${label} effectué(e).`);
+      }
+      router.refresh();
+    });
+  }
+
+  function confirmAvailability(): void {
+    startTransition(async () => {
+      const res = await confirmListingAvailability(propertyId);
+      if (!res.success) {
+        toast.error(res.error ?? "Impossible d'enregistrer la confirmation.");
+        return;
+      }
+      toast.success("Disponibilité confirmée. Merci !");
       router.refresh();
     });
   }
@@ -129,6 +148,12 @@ export function PropertyCardActions({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          {status === "AVAILABLE" && (
+            <DropdownMenuItem onClick={confirmAvailability}>
+              <CheckCircle2 className="mr-2 size-4" />
+              Confirmer la disponibilité
+            </DropdownMenuItem>
+          )}
           {status === "AVAILABLE" && (
             <DropdownMenuItem
               onClick={() => changeStatus("UNAVAILABLE", "Mise hors marché")}

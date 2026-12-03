@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { getCurrentDisplayUser } from "@/lib/auth/current-user";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 
 import { SettingsHeader } from "../settings-form";
 import { NotificationsClient } from "./notifications-client";

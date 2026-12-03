@@ -59,6 +59,7 @@ export const propertyFormSchema = z.object({
   addressLine: z.string().min(5, "Adresse précise requise"),
   lat: z.number().optional(),
   lng: z.number().optional(),
+  locationAccuracy: z.enum(["GPS", "PIN", "CITY"]).optional(),
   landmark: z.string().optional(),
 
   // Étape 3 : Caractéristiques
@@ -121,6 +122,8 @@ export const propertyFormSchema = z.object({
     .url("URL vidéo invalide")
     .optional()
     .or(z.literal("")),
+  /** Chemin S3 de la vidéo envoyée (zone temporaire de l'utilisateur). */
+  videoPath: z.string().max(300).optional().or(z.literal("")),
   panorama360Url: z
     .string()
     .url("URL panorama invalide")
@@ -224,6 +227,7 @@ export const propertyStepSchemas = {
   5: propertyFormSchema.pick({
     photos: true,
     videoUrl: true,
+    videoPath: true,
     panorama360Url: true,
     floorPlanUrl: true,
   }),
@@ -288,7 +292,7 @@ export const propertyStepFieldKeys = {
     "petsAllowed",
     "smokingAllowed",
   ],
-  5: ["photos", "videoUrl", "panorama360Url", "floorPlanUrl"],
+  5: ["photos", "videoUrl", "videoPath", "panorama360Url", "floorPlanUrl"],
   6: [
     "priceMonthly",
     "charges",
@@ -386,6 +390,15 @@ export const createPropertySchema = z.object({
     .min(-180, "Longitude invalide")
     .max(180, "Longitude invalide")
     .optional(),
+  // Localisation structurée (recherche fiable par ville / quartier).
+  countryCode: z.string().length(2).optional(),
+  city: z.string().trim().max(80).optional(),
+  neighborhood: z.string().trim().max(80).optional(),
+  // D'où vient la position : relevée sur place (GPS), placée à la main sur la
+  // carte (PIN) ou simple centre-ville faute de mieux (CITY).
+  locationAccuracy: z.enum(["GPS", "PIN", "CITY"]).optional(),
+  // Le propriétaire accepte-t-il d'afficher l'adresse et la position exactes ?
+  exactLocationPublic: z.boolean().optional(),
 });
 
 export type CreatePropertyFormData = z.infer<typeof createPropertySchema>;
@@ -395,7 +408,7 @@ export type CreatePropertyFormData = z.infer<typeof createPropertySchema>;
 // ---------------------------------------------------------------------------
 
 export const updatePropertySchema = createPropertySchema.partial().extend({
-  id: z.string().uuid("ID de propriete invalide"),
+  id: z.guid("ID de propriete invalide"),
 });
 
 export type UpdatePropertyFormData = z.infer<typeof updatePropertySchema>;
@@ -432,7 +445,7 @@ export type PropertySearchParams = z.infer<typeof propertySearchSchema>;
 // ---------------------------------------------------------------------------
 
 export const visitRequestSchema = z.object({
-  propertyId: z.string().uuid("ID de propriete invalide"),
+  propertyId: z.guid("ID de propriete invalide"),
   requestedDate: z
     .string()
     .min(1, "La date de visite est requise"),

@@ -8,9 +8,9 @@ import "server-only";
 // dégrade en tableau vide sans casser la page.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 import {
   getOwnerMonthlyRevenue,
   type MonthlyRevenuePoint,

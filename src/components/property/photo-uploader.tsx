@@ -21,8 +21,10 @@ import { Loader2, Star, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-helper";
-import { createClient } from "@/lib/supabase/client";
-import { uploadPropertyPhotoViaServer } from "@/actions/property-photos";
+import {
+  removeTempPropertyPhoto,
+  uploadPropertyPhotoViaServer,
+} from "@/actions/property-photos";
 import { cn } from "@/lib/utils";
 
 interface PhotoUploaderProps {
@@ -40,7 +42,6 @@ interface UploadedPhoto {
   error?: boolean;
 }
 
-const BUCKET = "property-photos";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const DEFAULT_MAX_SIZE_MB = 10;
 
@@ -163,10 +164,7 @@ export function PhotoUploader({
 
     // Si la photo a un storagePath, on essaie de la supprimer du bucket
     if (photo.storagePath) {
-      const supabase = createClient();
-      const { error } = await supabase.storage
-        .from(BUCKET)
-        .remove([photo.storagePath]);
+      const { error } = await removeTempPropertyPhoto(photo.storagePath);
       if (error) {
         // On garde quand même le retrait local : l'utilisateur ne veut plus
         // la voir. Le fichier orphelin pourra être nettoyé plus tard.

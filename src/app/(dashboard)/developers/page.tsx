@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Activity, Code2, KeyRound, Webhook } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/db/server";
 import { getApiUsage } from "@/lib/queries/api-usage";
 import { listMyApiKeys } from "@/actions/api-keys";
 import { listMyWebhooks } from "@/actions/webhooks";

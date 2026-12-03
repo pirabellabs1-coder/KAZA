@@ -14,10 +14,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/db/server";
+import { createAdminClient } from "@/lib/db/admin";
 
 async function getLooseClient(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient;
@@ -197,5 +197,27 @@ export async function deletePropertyPhoto(
 
   revalidatePath(`/properties/${propertyId}`);
   revalidatePath("/owner/properties");
+  return { success: true };
+}
+
+/**
+ * Supprime une photo encore en zone temporaire (`temp/<userId>/...`), retirée
+ * par l'utilisateur avant l'enregistrement de l'annonce. Le client de stockage
+ * utilisateur refuse tout chemin hors de `temp/<userId>/` ou `<userId>/`.
+ */
+export async function removeTempPropertyPhoto(
+  storagePath: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (typeof storagePath !== "string" || !storagePath.startsWith("temp/")) {
+    return { success: false, error: "Chemin invalide." };
+  }
+  const supabase = await getLooseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Vous devez être connecté." };
+
+  const { error } = await supabase.storage.from("property-photos").remove([storagePath]);
+  if (error) return { success: false, error: error.message };
   return { success: true };
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AuthErrorBanner, GoogleButton } from "@/components/auth/google-button";
 import { FadeIn } from "@/components/shared/fade-in";
 
 import { LoginForm } from "./login-form";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   title: "Connexion",
 };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ erreur?: string }>;
+}) {
+  const { erreur } = await searchParams;
   return (
     <div className="space-y-8">
       <FadeIn delay={0}>
@@ -25,6 +31,10 @@ export default function LoginPage() {
       </FadeIn>
 
       <FadeIn delay={100}>
+        <div className="space-y-4">
+          <AuthErrorBanner code={erreur} />
+          <GoogleButton />
+        </div>
         <LoginForm />
       </FadeIn>
 

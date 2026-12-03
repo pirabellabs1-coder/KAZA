@@ -5,9 +5,9 @@ import "server-only";
 // réelle `withdrawal_requests` (+ bénéficiaire via users). Lecture service role.
 // =============================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient } from "@/lib/db/admin";
 
 export interface AdminPayout {
   id: string;
@@ -44,9 +44,9 @@ export async function listAdminPayouts(limit = 20): Promise<AdminPayout[]> {
     const { data } = await admin
       .from("withdrawal_requests")
       .select(
-        "id, user_id, amount_fcfa, net_amount_fcfa, method, status, created_at, processed_at",
+        "id, user_id, amount_fcfa, net_amount_fcfa, method, status, created_at:requested_at, processed_at",
       )
-      .order("created_at", { ascending: false })
+      .order("requested_at", { ascending: false })
       .limit(limit);
 
     const rows = (data ?? []) as Array<{

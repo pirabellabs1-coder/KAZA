@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@/lib/db/types";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/db/admin";
+import { createClient } from "@/lib/db/server";
 
 // =============================================================================
 // Kaabo — Healthcheck live des services plateforme
@@ -19,8 +20,6 @@ export interface ServiceCheck {
   details?: string;
 }
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const TIMEOUT_MS = 5000;
 
 async function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T | null> {
@@ -28,24 +27,6 @@ async function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T | 
     Promise.resolve(promise),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
   ]);
-}
-
-async function pingRestApi(): Promise<ServiceCheck> {
-  const start = Date.now();
-  try {
-    const res = await withTimeout(
-      fetch(`${SUPABASE_URL}/rest/v1/`, { headers: { apikey: SUPABASE_ANON }, cache: "no-store" }),
-      TIMEOUT_MS,
-    );
-    const latency = Date.now() - start;
-    if (!res) return { id: "rest", name: "API REST", status: "DOWN", message: "Timeout > 5s" };
-    if (res.status === 200 || res.status === 401 || res.status === 404) {
-      return { id: "rest", name: "API REST", status: latency > 1500 ? "DEGRADED" : "OK", latencyMs: latency };
-    }
-    return { id: "rest", name: "API REST", status: "DOWN", latencyMs: latency, message: `HTTP ${res.status}` };
-  } catch (err) {
-    return { id: "rest", name: "API REST", status: "DOWN", message: err instanceof Error ? err.message.slice(0, 100) : "Erreur réseau" };
-  }
 }
 
 async function pingDatabase(): Promise<ServiceCheck> {
@@ -65,61 +46,41 @@ async function pingDatabase(): Promise<ServiceCheck> {
   }
 }
 
+/** Cognito : les clés publiques (JWKS) du user pool doivent répondre. */
 async function pingAuth(): Promise<ServiceCheck> {
   const start = Date.now();
+  const poolId = process.env.COGNITO_USER_POOL_ID;
+  const region = process.env.AWS_REGION ?? "eu-north-1";
+  if (!poolId) return { id: "auth", name: "Authentification (Cognito)", status: "DOWN", message: "Non configuré" };
   try {
     const res = await withTimeout(
-      fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON }, cache: "no-store" }),
+      fetch(`https://cognito-idp.${region}.amazonaws.com/${poolId}/.well-known/jwks.json`, { cache: "no-store" }),
       TIMEOUT_MS,
     );
     const latency = Date.now() - start;
-    if (!res) return { id: "auth", name: "Authentification", status: "DOWN", message: "Timeout" };
-    if (res.ok) return { id: "auth", name: "Authentification", status: latency > 1500 ? "DEGRADED" : "OK", latencyMs: latency };
-    return { id: "auth", name: "Authentification", status: "DOWN", latencyMs: latency, message: `HTTP ${res.status}` };
+    if (!res) return { id: "auth", name: "Authentification (Cognito)", status: "DOWN", message: "Timeout" };
+    if (res.ok) return { id: "auth", name: "Authentification (Cognito)", status: latency > 1500 ? "DEGRADED" : "OK", latencyMs: latency };
+    return { id: "auth", name: "Authentification (Cognito)", status: "DOWN", latencyMs: latency, message: `HTTP ${res.status}` };
   } catch {
-    return { id: "auth", name: "Authentification", status: "DOWN", message: "Erreur réseau" };
+    return { id: "auth", name: "Authentification (Cognito)", status: "DOWN", message: "Erreur réseau" };
   }
 }
 
+/** Stockage : le CDN CloudFront devant S3 doit répondre (403/404 = joignable). */
 async function pingStorage(): Promise<ServiceCheck> {
   const start = Date.now();
+  const base = process.env.S3_PUBLIC_BASE_URL;
+  if (!base) return { id: "storage", name: "Stockage fichiers (S3)", status: "DOWN", message: "Non configuré" };
   try {
-    const res = await withTimeout(
-      fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-        headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` },
-        cache: "no-store",
-      }),
-      TIMEOUT_MS,
-    );
+    const res = await withTimeout(fetch(`${base}/healthcheck`, { method: "HEAD", cache: "no-store" }), TIMEOUT_MS);
     const latency = Date.now() - start;
-    if (!res) return { id: "storage", name: "Stockage fichiers", status: "DOWN", message: "Timeout" };
-    if (res.status === 200 || res.status === 401) {
-      return { id: "storage", name: "Stockage fichiers", status: latency > 1500 ? "DEGRADED" : "OK", latencyMs: latency };
+    if (!res) return { id: "storage", name: "Stockage fichiers (S3)", status: "DOWN", message: "Timeout" };
+    if (res.status < 500) {
+      return { id: "storage", name: "Stockage fichiers (S3)", status: latency > 1500 ? "DEGRADED" : "OK", latencyMs: latency };
     }
-    return { id: "storage", name: "Stockage fichiers", status: "DOWN", latencyMs: latency, message: `HTTP ${res.status}` };
+    return { id: "storage", name: "Stockage fichiers (S3)", status: "DOWN", latencyMs: latency, message: `HTTP ${res.status}` };
   } catch {
-    return { id: "storage", name: "Stockage fichiers", status: "DOWN", message: "Erreur réseau" };
-  }
-}
-
-async function pingRealtime(): Promise<ServiceCheck> {
-  const start = Date.now();
-  try {
-    const res = await withTimeout(
-      fetch(`${SUPABASE_URL}/realtime/v1/api/tenants/realtime/health`, {
-        headers: { apikey: SUPABASE_ANON },
-        cache: "no-store",
-      }),
-      TIMEOUT_MS,
-    );
-    const latency = Date.now() - start;
-    if (!res) return { id: "realtime", name: "Temps réel", status: "UNKNOWN" };
-    if (res.ok || res.status === 404) {
-      return { id: "realtime", name: "Temps réel", status: "OK", latencyMs: latency };
-    }
-    return { id: "realtime", name: "Temps réel", status: "DEGRADED", latencyMs: latency };
-  } catch {
-    return { id: "realtime", name: "Temps réel", status: "UNKNOWN" };
+    return { id: "storage", name: "Stockage fichiers (S3)", status: "DOWN", message: "Erreur réseau" };
   }
 }
 
@@ -152,51 +113,32 @@ async function pingEmail(): Promise<ServiceCheck> {
 }
 
 async function pingFrontend(): Promise<ServiceCheck> {
-  return { id: "frontend", name: "Site web (Vercel)", status: "OK", details: "Vercel Edge Network" };
+  return { id: "frontend", name: "Site web (AWS)", status: "OK", details: "EC2 eu-north-1 (Stockholm)" };
 }
 
 /**
- * Persiste un snapshot des checks dans `health_snapshots` (best-effort).
- * Throttle : un INSERT au plus toutes les 60s par service (vérifié via SELECT).
- * Comme RLS bloque l'INSERT pour le rôle anon, on n'insère que si on a
- * la service_role key (côté serveur, depuis env).
+ * Persiste un snapshot des checks dans `health_snapshots` (best-effort,
+ * client admin car le RLS bloque l'INSERT pour les utilisateurs).
+ * Throttle : un INSERT au plus toutes les 60s par service.
  */
 async function persistSnapshots(checks: ServiceCheck[]): Promise<void> {
   try {
-    const serviceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!serviceRole || !url) return;
-
+    const admin = createAdminClient();
     // Throttle : ne pas insérer plus d'1 fois par minute pour le même service.
-    // On utilise la dernière entrée pour chaque service.
-    const lastRes = await fetch(
-      `${url}/rest/v1/health_snapshots?select=service_id,checked_at&order=checked_at.desc&limit=20`,
-      {
-        headers: {
-          apikey: serviceRole,
-          Authorization: `Bearer ${serviceRole}`,
-        },
-        cache: "no-store",
-      },
-    );
-    const lastRows = lastRes.ok
-      ? ((await lastRes.json()) as Array<{
-          service_id: string;
-          checked_at: string;
-        }>)
-      : [];
+    const { data: lastRows } = await admin
+      .from("health_snapshots")
+      .select("service_id, checked_at")
+      .order("checked_at", { ascending: false })
+      .limit(20);
     const lastByService = new Map<string, number>();
-    for (const r of lastRows) {
+    for (const r of (lastRows ?? []) as Array<{ service_id: string; checked_at: string }>) {
       if (!lastByService.has(r.service_id)) {
         lastByService.set(r.service_id, new Date(r.checked_at).getTime());
       }
     }
     const now = Date.now();
     const toInsert = checks
-      .filter((c) => {
-        const last = lastByService.get(c.id) ?? 0;
-        return now - last > 55_000;
-      })
+      .filter((c) => now - (lastByService.get(c.id) ?? 0) > 55_000)
       .map((c) => ({
         service_id: c.id,
         service_name: c.name,
@@ -205,17 +147,7 @@ async function persistSnapshots(checks: ServiceCheck[]): Promise<void> {
         message: c.message ?? null,
       }));
     if (toInsert.length === 0) return;
-
-    await fetch(`${url}/rest/v1/health_snapshots`, {
-      method: "POST",
-      headers: {
-        apikey: serviceRole,
-        Authorization: `Bearer ${serviceRole}`,
-        "Content-Type": "application/json",
-        Prefer: "return=minimal",
-      },
-      body: JSON.stringify(toInsert),
-    });
+    await admin.from("health_snapshots").insert(toInsert);
   } catch {
     // ignore
   }
@@ -228,15 +160,13 @@ export async function runHealthchecks(): Promise<{
 }> {
   const checks = await Promise.all([
     pingFrontend(),
-    pingRestApi(),
     pingDatabase(),
     pingAuth(),
     pingStorage(),
-    pingRealtime(),
     pingEmail(),
   ]);
 
-  const critical = checks.filter((c) => c.id === "rest" || c.id === "database" || c.id === "auth");
+  const critical = checks.filter((c) => c.id === "database" || c.id === "auth");
   let global: ServiceHealth = "OK";
   if (critical.some((c) => c.status === "DOWN")) global = "DOWN";
   else if (checks.some((c) => c.status === "DOWN")) global = "DEGRADED";
