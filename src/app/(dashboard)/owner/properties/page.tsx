@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  FileUp,
   Plus,
   Eye,
   Pencil,
@@ -113,6 +114,13 @@ export default async function OwnerPropertiesPage() {
             <Link href="/owner/properties/new">
               <Plus className="mr-2 size-4" />
               Ajouter une propriété
+            </Link>
+          </Button>
+          {/* C5 : import CSV (propriétaires et agences). */}
+          <Button asChild variant="outline">
+            <Link href="/owner/properties/import">
+              <FileUp className="mr-2 size-4" />
+              Importer (CSV)
             </Link>
           </Button>
         </div>

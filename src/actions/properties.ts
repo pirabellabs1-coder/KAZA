@@ -28,6 +28,7 @@ import {
 import type { ActionResult } from "./notifications";
 import { awardListingPointsOnce } from "@/lib/points/award";
 import { resetAvailability } from "@/lib/listings/freshness";
+import { buildPropertyRow, toGeographyPoint } from "@/lib/properties/payload";
 
 // TODO: type manquant - `Database` (src/types/supabase.ts) ne declare pas
 // `Relationships: []` sur chaque table, ce qui fait collapser Insert/Update
@@ -42,17 +43,6 @@ async function getLooseClient(): Promise<SupabaseClient> {
 // Helpers internes
 // ---------------------------------------------------------------------------
 
-/**
- * Convertit lat/lng en WKT POINT EPSG:4326 attendu par PostGIS.
- * Retourne `null` si les coordonnees sont incompletes.
- */
-function toGeographyPoint(
-  lat?: number,
-  lng?: number
-): string | null {
-  if (typeof lat !== "number" || typeof lng !== "number") return null;
-  return `SRID=4326;POINT(${lng} ${lat})`;
-}
 
 /**
  * Verifie que l'utilisateur courant est bien le proprietaire de l'annonce.
@@ -192,42 +182,8 @@ export async function createProperty(
     initialStatus = "PENDING_REVIEW";
   }
 
-  const payload = {
-    owner_id: user.id,
-    title: parsed.data.title,
-    description: parsed.data.description,
-    listing_type: parsed.data.listingType,
-    price: parsed.data.price,
-    bedrooms: parsed.data.bedrooms,
-    bathrooms: parsed.data.bathrooms,
-    square_meters: parsed.data.squareMeters,
-    property_type: parsed.data.propertyType,
-    address: parsed.data.address,
-    amenities: parsed.data.amenities,
-    panorama_scenes: parsed.data.panorama360Scenes ?? [],
-    // Compat : 1ʳᵉ scène (ou URL simple) comme panorama principal.
-    panorama_url:
-      parsed.data.panorama360Scenes?.[0]?.url ||
-      parsed.data.panorama360Url ||
-      null,
-    location: toGeographyPoint(
-      parsed.data.locationLatitude,
-      parsed.data.locationLongitude
-    ),
-    country_code: parsed.data.countryCode?.toUpperCase() ?? null,
-    city: parsed.data.city || null,
-    neighborhood: parsed.data.neighborhood || null,
-    location_accuracy:
-      typeof parsed.data.locationLatitude === "number" &&
-      typeof parsed.data.locationLongitude === "number"
-        ? (parsed.data.locationAccuracy ?? "PIN")
-        : null,
-    // Par défaut, l'adresse et la position exactes restent privées.
-    exact_location_public: parsed.data.exactLocationPublic ?? false,
-    status: initialStatus,
-    // Publication directe = annonce validée d'office (propriétaire vérifié).
-    approved_at: initialStatus === "AVAILABLE" ? new Date().toISOString() : null,
-  };
+  // Construction commune au formulaire et à l'import CSV (C5).
+  const payload = buildPropertyRow(user.id, parsed.data, initialStatus);
 
   const { data, error } = await supabase
     .from("properties")
